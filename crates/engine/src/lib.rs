@@ -60,6 +60,7 @@ pub mod report_issue;
 pub mod sample;
 pub mod schema;
 pub mod selection_context;
+mod sim_jobs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod slicer_files;
 mod slicer_icon;
@@ -1629,6 +1630,8 @@ pub struct Session {
     /// The sheet scenes of the drawing open, for the sheet page ([`drawing_scene::extract`]): view
     /// state, never saved or an undo step, dropped when the drawing closes.
     pub(crate) drawing_scenes: drawing_scene::Cache,
+    /// The stock-removal simulation (`sim.*`): runtime state, dropped with the design it simulates.
+    sim: sim_jobs::Sim,
     /// The visibility the design file holds (what `is_dirty` compares with).
     saved_visibility: Visibility,
     /// The visibility when this session was made as a [`Session::scratch`] copy: what
@@ -2501,6 +2504,7 @@ impl Session {
             render_jobs: Default::default(),
             dimension_values: Default::default(),
             drawing_scenes: Default::default(),
+            sim: Default::default(),
             evaluations: 0,
             #[cfg(test)]
             body_name_passes: 0,
@@ -6023,6 +6027,7 @@ impl Session {
             scratch_doc: None,
             dimension_values: Default::default(),
             opened_import: None,
+            sim: Default::default(),
             evaluations: 0,
             #[cfg(test)]
             body_name_passes: 0,
@@ -7444,6 +7449,7 @@ fn same_but_features(a: &Document, b: &Document) -> bool {
         linked_bodies_left_out,
         container_generator,
         kernel,
+        cam,
     } = a;
     *plugin_data == b.plugin_data
         && *markup_images == b.markup_images
@@ -7502,6 +7508,7 @@ fn same_but_features(a: &Document, b: &Document) -> bool {
         && *next_component_color_index == b.next_component_color_index
         && *plane_extents == b.plane_extents
         && *view_frame == b.view_frame
+        && *cam == b.cam
 }
 
 /// Store `pins` (sketch, link, vertex name, edge name) on the links they name: a name the link

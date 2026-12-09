@@ -94,6 +94,9 @@ pub const TABLE: &[(&str, Class)] = &[
     // the kernel router: the app's one door to a kernel; names no solidcore crate itself
     ("kernel", Class::Layer(1)),
     ("render", Class::Layer(1)),
+    // manufacturing: toolpaths and G-code from 2D regions (no document, no kernel)
+    ("cam", Class::Layer(1)),
+    ("machining", Class::Layer(1)),
     // multibody dynamics (rigid bodies, joints, forces, time integration; geom only)
     ("dynamics", Class::Layer(1)),
     ("doc", Class::Layer(2)),

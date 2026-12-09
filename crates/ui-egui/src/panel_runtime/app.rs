@@ -1914,6 +1914,23 @@ impl crate::SolveApp {
             crate::drawing_workspace::panel(self, &mut legacy);
             crate::drawing_workspace::chrome(self, ui, render_domain);
         }
+        // Manufacture (momysnow fork): its setup and operation panel, and while a simulation plays,
+        // its bar along the bottom of the view in place of the History.
+        if crate::manufacture_workspace::active(self) && render_domain.is_positive() && render_domain.is_finite() {
+            let mut bounds = render_domain;
+            if let Some(bottom) = self.shell.cards.iter().map(egui::Rect::bottom).max_by(f32::total_cmp) {
+                bounds.min.y = bottom.clamp(bounds.top(), bounds.bottom());
+            }
+            let mut panel = ui.new_child(egui::UiBuilder::new().id_salt("manufacture_panel").max_rect(bounds));
+            crate::manufacture_workspace::panel(self, &mut panel);
+            if crate::sim_stock::simulating(self) {
+                let h = solidcraft_theme::Tokens::get().control_height * 1.6;
+                let bar = egui::Rect::from_min_max(egui::pos2(render_domain.left(), render_domain.bottom() - h), render_domain.max);
+                self.shell.history = Some(bar);
+                let mut child = ui.new_child(egui::UiBuilder::new().id_salt("sim_bottom_bar").max_rect(bar));
+                crate::sim_stock::bottom_bar(self, &mut child);
+            }
+        }
         crate::drawing_workspace::show_add_sheet(self, ui.ctx());
         crate::drawing_workspace::detail_card(self, ui.ctx());
         if self.panel_runtime.as_ref().is_some_and(|integration| integration.production.is_some()) && !self.preferences.agent_chat_popped {

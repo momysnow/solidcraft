@@ -2827,6 +2827,101 @@ fn doc_settings(app: &mut SolveApp, rows: &mut Rows<'_>, depth: usize) {
     }
 }
 
+/// Setups live in the left browser when Manufacture is active (#1782).
+fn setup_rows(app: &mut SolveApp, ui: &mut egui::Ui, depth: usize) {
+    if !crate::manufacture_workspace::active(app) {
+        return;
+    }
+    let key = "cam_setups";
+    let open = is_open(app, key, true);
+    let r = draw_row(ui, ui.scope_id().with(key), &Row { depth, fold: Some(open), icon: "settings", label: "Setups", ..Default::default() });
+    if r.fold || r.clicked {
+        toggle(app, key, true);
+    }
+    if !open {
+        return;
+    }
+    let names: Vec<String> = app.session.doc.cam.setups.iter().map(|s| s.name.clone()).collect();
+    if names.is_empty() {
+        draw_row(
+            ui,
+            ui.scope_id().with("cam_setups_empty"),
+            &Row { depth: depth + 1, icon: "settings", label: "No setups yet", dim: true, ..Default::default() },
+        );
+        return;
+    }
+    for name in names {
+        let selected = app.manufacture_workspace.active_setup == name;
+        // Each operation is a child row, with its type's icon; the setup folds them away.
+        let ops: Vec<(String, &'static str)> = app
+            .session
+            .doc
+            .cam
+            .setup(&name)
+            .map(|s| s.operations.iter().map(|op| (op.name().to_string(), cam_op_icon(op))).collect())
+            .unwrap_or_default();
+        let fold_key = format!("cam_setup:{name}");
+        let open = is_open(app, &fold_key, true);
+        let r = draw_row(
+            ui,
+            ui.scope_id().with(("cam_setup", &name)),
+            &Row {
+                depth: depth + 1,
+                fold: (!ops.is_empty()).then_some(open),
+                icon: "settings",
+                label: &name,
+                name: true,
+                selected,
+                ..Default::default()
+            },
+        );
+        if r.fold {
+            toggle(app, &fold_key, true);
+        }
+        if r.clicked {
+            if !selected {
+                app.manufacture_workspace.selected_op = None;
+            }
+            app.manufacture_workspace.active_setup = name.clone();
+        }
+        if r.double {
+            app.manufacture_workspace.active_setup = name.clone();
+            crate::manufacture_setup::open_edit(app, &name);
+        }
+        if !open {
+            continue;
+        }
+        for (op, icon) in ops {
+            let picked = selected && app.manufacture_workspace.selected_op.as_deref() == Some(op.as_str());
+            // An operation that did not build says why, on hover.
+            let error = crate::manufacture_toolpaths::error_of(app, &name, &op);
+            let row = draw_row(
+                ui,
+                ui.scope_id().with(("cam_op", &name, &op)),
+                &Row { depth: depth + 2, icon, label: &op, name: true, selected: picked, tip: error.as_deref(), ..Default::default() },
+            );
+            // Named by setup and operation, so no feature or body name can clash with it.
+            if let Some(rect) = row.rect {
+                crate::scenario::publish_handle(&format!("row:op:{name}/{op}"), rect.center());
+            }
+            if row.clicked {
+                app.manufacture_workspace.active_setup = name.clone();
+                app.manufacture_workspace.selected_op = if picked { None } else { Some(op.clone()) };
+            }
+        }
+    }
+}
+
+/// The icon of an operation's type.
+fn cam_op_icon(op: &solidcraft_engine::doc::cam::CamOperation) -> &'static str {
+    use solidcraft_engine::doc::cam::CamOperation;
+    match op {
+        CamOperation::Contour { .. } => "cut",
+        CamOperation::Pocket { .. } => "hole",
+        CamOperation::Adaptive { .. } => "sweep",
+    }
+}
+
 /// The origin point, axes and planes, as `(key, icon, thing lit for it)`.
 fn origin_things() -> [(&'static str, &'static str, Option<Thing>); 7] {
     let (point, axis, plane) =

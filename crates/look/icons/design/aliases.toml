@@ -57,6 +57,7 @@ bom = "list"
 # Detail View's region shape: the circle and rectangle drawings, in Solid colours, not the sketch accent.
 drawing_detail_circle = "circle"
 drawing_detail_rect = "rect"
+manufacture = "ws_manufacture"
 
 # Render workspace drafts: shared meanings; owner review remains Open.
 # Removing a look override returns the body to its material look.

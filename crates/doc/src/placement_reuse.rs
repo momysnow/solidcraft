@@ -1137,6 +1137,8 @@ fn same_geometry_inputs(a: &Document, b: &Document) -> bool {
         // Weld graphics do not feed feature evaluation.
         welds: _,
         bend_notes: _,
+        // CAM settings never feed the timeline's geometry.
+        cam: _,
     } = a;
     (Arc::ptr_eq(render, &b.render) || *render == b.render)
         && *format == b.format

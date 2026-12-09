@@ -692,6 +692,18 @@ pub fn radial_items(app: &SolveApp) -> Vec<Item> {
         None => act("ui.repeat", "Repeat", "redo").key(&key).on(false),
     };
     let delete = act("ui.delete", "Delete", "delete").key("Del").on(app.session.has_selection());
+    if crate::manufacture_workspace::active(app) {
+        return vec![
+            repeat,
+            delete,
+            cmd(app, "manufacture.setup.new", "New Setup"),
+            cmd(app, "manufacture.2d.contour", "Contour"),
+            cmd(app, "manufacture.2d.pocket", "Pocket"),
+            cmd(app, "manufacture.drill", "Drill"),
+            cmd(app, "manufacture.post.process", "Post Process"),
+            cmd(app, "inspect.measure", "Measure"),
+        ];
+    }
     if app.session.active_sketch.is_some() {
         return vec![
             repeat,
@@ -826,8 +838,9 @@ pub fn items(app: &SolveApp, target: &Target) -> Vec<Item> {
             // Design, then Drawing (the owner's order), then Render: the workspaces there are. Ones still
             // to come aren't listed.
             let plugin = crate::plugin_workspaces::active_id(app).is_some();
+            let manufacturing = crate::manufacture_workspace::active(app);
             let mut items = vec![
-                act("ui.workspace.design", "Design", "ws_design").with(json!({"workspace":"design"})).key(if rendering || drawing || plugin {
+                act("ui.workspace.design", "Design", "ws_design").with(json!({"workspace":"design"})).key(if rendering || drawing || plugin || manufacturing {
                     ""
                 } else {
                     "current"
@@ -847,6 +860,10 @@ pub fn items(app: &SolveApp, target: &Target) -> Vec<Item> {
                         crate::render_workspace::entry_open(app)
                     },
                 ),
+                act("ui.workspace.manufacture", "Manufacture", "ws_manufacture")
+                    .with(json!({"workspace":"manufacture"}))
+                    .key(if manufacturing { "current" } else { "" })
+                    .on(app.session.active_sketch.is_none() && app.tool.is_none() && app.dialog.is_none() && !app.file_load.busy()),
             ];
             items.extend(crate::plugin_workspaces::switcher_items(app));
             items
@@ -1238,6 +1255,172 @@ fn viewport_items(app: &SolveApp) -> Vec<Item> {
     } else {
         &app.session.selection
     };
+fn flyout(id: &str, label: &str, icon: &str, children: Vec<Item>) -> Item {
+    let enabled = children.iter().any(|c| c.enabled && !c.is_sep() && !c.is_heading());
+    Item { id: id.into(), label: label.into(), shortcut: String::new(), enabled, icon: icon.into(), params: None, children, swatch: None, tip: None }
+}
+
+fn cmds(app: &SolveApp, ids: &[&str]) -> Vec<Item> {
+    ids.iter()
+        .map(|id| {
+            let label = solidcraft_engine::find_command(id).map(|c| c.label).unwrap_or(*id);
+            cmd(app, id, label)
+        })
+        .collect()
+}
+
+fn manufacture_ops(app: &SolveApp) -> Vec<Item> {
+    use crate::manufacture_workspace::CamMode;
+    match app.manufacture_workspace.cam_mode {
+        CamMode::Milling => vec![
+            flyout(
+                "ui.newOp.2d",
+                "2D",
+                "cut",
+                cmds(
+                    app,
+                    &[
+                        "manufacture.2d.contour",
+                        "manufacture.2d.face",
+                        "manufacture.2d.adaptive",
+                        "manufacture.2d.pocket",
+                        "manufacture.2d.slot",
+                        "manufacture.2d.trace",
+                        "manufacture.2d.thread",
+                        "manufacture.2d.bore",
+                        "manufacture.2d.circular",
+                        "manufacture.2d.engrave",
+                        "manufacture.2d.chamfer",
+                    ],
+                ),
+            ),
+            flyout("ui.newOp.drill", "Drilling", "hole", cmds(app, &["manufacture.drill", "manufacture.hole_recognition"])),
+            flyout(
+                "ui.newOp.3d",
+                "3D",
+                "surface",
+                cmds(
+                    app,
+                    &[
+                        "manufacture.3d.adaptive",
+                        "manufacture.3d.parallel",
+                        "manufacture.3d.scallop",
+                        "manufacture.3d.steep",
+                        "manufacture.3d.contour",
+                        "manufacture.3d.flat",
+                    ],
+                ),
+            ),
+            flyout(
+                "ui.newOp.multi",
+                "Multi-Axis",
+                "sweep",
+                cmds(
+                    app,
+                    &[
+                        "manufacture.multiaxis.swarf",
+                        "manufacture.multiaxis.rough",
+                        "manufacture.multiaxis.rotary",
+                        "manufacture.multiaxis.finish",
+                        "manufacture.multiaxis.contour",
+                        "manufacture.multiaxis.adv_swarf",
+                    ],
+                ),
+            ),
+        ],
+        CamMode::Turning => cmds(
+            app,
+            &[
+                "manufacture.turning.face",
+                "manufacture.turning.profile",
+                "manufacture.turning.groove",
+                "manufacture.turning.thread",
+                "manufacture.turning.chamfer",
+                "manufacture.turning.part",
+                "manufacture.part_handling.grab",
+                "manufacture.part_handling.bar_pull",
+            ],
+        ),
+        CamMode::Additive => cmds(app, &["manufacture.additive.toolpath", "manufacture.additive.from_gcode", "manufacture.additive.simulate"]),
+        CamMode::Inspection => cmds(
+            app,
+            &[
+                "manufacture.inspection.wcs",
+                "manufacture.inspection.geometry",
+                "manufacture.inspection.surface",
+                "manufacture.inspection.align",
+                "manufacture.inspection.manual",
+                "manufacture.inspection.record",
+            ],
+        ),
+        CamMode::Fabrication => cmds(app, &["manufacture.fabrication.nest", "manufacture.fabrication.profile"]),
+    }
+}
+
+/// Work-area menu while Manufacture is active: CAM commands, not Design's Extrude/Fillet.
+fn manufacture_viewport_items(app: &SolveApp) -> Vec<Item> {
+    let setup_open = crate::manufacture_setup::dialog_open(app);
+    let has_setup = !app.manufacture_workspace.active_setup.is_empty() || !app.session.doc.cam.setups.is_empty();
+    let anything_hidden = !app.session.visibility.hidden_bodies.is_empty()
+        || !app.session.visibility.hidden_sketches.is_empty()
+        || !app.session.visibility.hidden_folders.is_empty();
+    let has_bodies = app.session.world_state().is_ok_and(|st| !st.bodies.is_empty());
+    let sel_body = sel_bodies(app).into_iter().next();
+    let has_sel = !app.session.selection.is_empty();
+    let key = crate::keymap::display_for(app, "edit.repeat").unwrap_or_default();
+    let repeat = match &app.last_command {
+        Some((_, label)) => act("ui.repeat", &format!("Repeat {label}"), "redo").key(&key),
+        None => act("ui.repeat", "Repeat", "redo").key(&key).on(false),
+    };
+    vec![
+        act("ui.ok", "OK", "finish").key("Return").on(setup_open),
+        act("ui.cancel", "Cancel", "close").key("Esc").on(setup_open || app.dialog.is_some()),
+        repeat,
+        Item::sep(),
+        act("ui.editSetup", "Edit", "settings").on(has_setup),
+        act("ui.compareEdit", "Compare and Edit", "inspect").on(false),
+        flyout("ui.newOperation", "New Operation", "new", manufacture_ops(app)),
+        cmd(app, "manufacture.manage.template_library", "Create From Template"),
+        cmd(app, "manufacture.post.process", "Create NC Program"),
+        act("ui.newGroup", "New Folder", "folder").with(json!({"component": 0})),
+        act("ui.generateToolpath", "Generate", "update").key("Ctrl+G").on(false),
+        cmd(app, "manufacture.additive.simulate", "Simulate"),
+        cmd(app, "manufacture.post.process", "Post Process"),
+        cmd(app, "manufacture.post.sheet", "Setup Sheet"),
+        act("ui.clearToolpath", "Clear Toolpath", "delete").on(false),
+        cmd(app, "manufacture.post.time", "Machining Time"),
+        Item::sep(),
+        act("ui.showAll", "Show All", "eye").on(anything_hidden),
+        act("ui.hideAll", "Hide All", "eye").on(has_bodies),
+        Item::sep(),
+        act("ui.saveDefaults", "Save Parameters as Defaults", "settings").on(false),
+        act("ui.suppress", "Suppress", "eye").on(false),
+        act("ui.protect", "Protect", "settings").on(false),
+        act("ui.optional", "Optional", "select").on(false),
+        act("ui.editNotes", "Edit Notes", "params").on(false),
+        Item::sep(),
+        act("ui.duplicate", "Duplicate", "copy").key("Ctrl+D").on(false),
+        act("ui.cut", "Cut", "cut").on(has_sel),
+        act("ui.copy", "Copy", "copy").on(has_sel),
+        act("ui.delete", "Delete", "delete").key("Del").on(has_sel),
+        Item::sep(),
+        flyout(
+            "ui.namedView",
+            "Associate Named View",
+            "perspective",
+            vec![act("ui.newView", "New Named View", "perspective"), act("ui.home", "Home View", "home"), act("ui.fit", "Fit", "fit")],
+        ),
+        act("ui.showLog", "Show Log", "list").key("Ctrl+L"),
+        cmd(app, "browser.expand_all", "Expand All Children"),
+        act("ui.findBrowser", "Find in Browser", "list").with(json!({"body": sel_body.clone().unwrap_or_default()})).on(sel_body.is_some()),
+    ]
+}
+
+fn viewport_items(app: &SolveApp) -> Vec<Item> {
+    if crate::manufacture_workspace::active(app) {
+        return manufacture_viewport_items(app);
+    }
+    let sel = &app.session.selection;
     let has = |f: fn(&Sel) -> bool| sel.iter().any(f);
     let mut v = Vec::new();
     if let Some((_, label)) = &app.last_command {
@@ -2913,6 +3096,29 @@ pub fn run_item(app: &mut SolveApp, item: &Item, at: Pos2) {
         "ui.repeat" => {
             app.repeat_last();
         }
+        "ui.ok" => crate::manufacture_setup::commit(app),
+        "ui.cancel" => {
+            if crate::manufacture_setup::dialog_open(app) {
+                crate::manufacture_setup::cancel(app);
+            } else {
+                crate::dialogs::cancel(app);
+            }
+        }
+        "ui.editSetup" => {
+            let name = app.manufacture_workspace.active_setup.clone();
+            if !name.is_empty() {
+                crate::manufacture_setup::open_edit(app, &name);
+            } else if let Some(name) = app.session.doc.cam.setups.first().map(|s| s.name.clone()) {
+                crate::manufacture_setup::open_edit(app, &name);
+            }
+        }
+        "ui.hideAll" => {
+            let items: Vec<String> = app.session.world_state().map(|st| st.bodies.iter().map(|b| b.name.clone()).collect()).unwrap_or_default();
+            if !items.is_empty() {
+                let _ = app.run("browser.visibility", json!({ "items": items, "visible": false }));
+            }
+        }
+        "ui.showLog" => app.messages.open = true,
         "ui.selectOther" => {
             // The list picks instead of the right-click.
             restore_picked(app, at);
@@ -3036,7 +3242,7 @@ pub fn run_item(app: &mut SolveApp, item: &Item, at: Pos2) {
                 app.set_status(e, true);
             }
         }
-        id if matches!(id, "ui.workspace" | "ui.workspace.design" | "ui.workspace.render" | "ui.workspace.drawing")
+        id if matches!(id, "ui.workspace" | "ui.workspace.design" | "ui.workspace.render" | "ui.workspace.drawing" | "ui.workspace.manufacture")
             || id.starts_with("ui.workspace.plugin:") =>
         {
             let result = p.get("workspace").and_then(Value::as_str).map_or(Ok(()), |workspace| crate::workspace::enter(app, workspace));
@@ -4008,6 +4214,7 @@ fn workspace_style(item: &Item) -> Option<WorkspaceStyle> {
         "Design" => ("design", "ui.workspace_design_description", "ui.workspace_design_tabs", None),
         "Render" => ("render", "ui.workspace_render_description", "ui.workspace_render_tabs", Some(solidcraft_theme::AccentRamp::Render)),
         "Drawing" => ("drawing", "ui.workspace_drawing_description", "ui.workspace_drawing_tabs", None),
+        "Manufacture" => ("manufacture", "ui.workspace_manufacture_description", "ui.workspace_manufacture_tabs", None),
         _ => return None,
     };
     Some(WorkspaceStyle { slug, description, tabs, ramp })

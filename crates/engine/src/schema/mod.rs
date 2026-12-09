@@ -64,6 +64,8 @@ pub mod board_import;
 pub mod bom;
 pub mod browser;
 pub mod cam;
+/// Contracts of the milling commands (`cmd/cam.rs`).
+pub mod milling;
 pub mod canvas;
 pub mod cell_grid;
 pub mod clearance;
@@ -187,6 +189,7 @@ pub mod settings;
 pub mod shaft_spline;
 pub mod sheet;
 pub mod silhouette;
+pub mod sim;
 pub mod sketch;
 pub mod sketch_3d;
 pub mod sketch_clipboard;

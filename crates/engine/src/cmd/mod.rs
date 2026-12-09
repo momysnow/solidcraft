@@ -32,6 +32,7 @@ mod bom;
 pub(crate) mod browser;
 pub use browser::camera_of as named_view_camera;
 mod cell_grid;
+mod cam;
 pub(crate) mod clearance;
 mod clipboard;
 mod clipboard_foreign;
@@ -85,6 +86,7 @@ mod features_more;
 mod hole_stacks;
 mod holes;
 mod join_pieces;
+mod manufacture;
 mod loft_handles;
 mod tab_slot;
 mod thread_engagement;
@@ -368,6 +370,9 @@ pub(crate) use sheet::sheet_points;
 pub(crate) use sheet::sheet_rule_name;
 pub(crate) use sheet::then_list;
 mod silhouette;
+mod sim;
+#[cfg(test)]
+mod sim_tests;
 mod sketch;
 pub(crate) use sketch::CORNER_MUST;
 pub(crate) use sketch::PLANE_REF_FORMS;
@@ -878,6 +883,8 @@ fn gather_command_specs() -> Vec<&'static CommandSpec> {
     v.extend(construct::COMMANDS.iter());
     v.extend(sheet::COMMANDS.iter());
     v.extend(plastic::COMMANDS.iter());
+    v.extend(cam::COMMANDS.iter());
+    v.extend(manufacture::COMMANDS.iter());
     v.extend(frame::COMMANDS.iter());
     v.extend(forms_prototype::COMMANDS.iter());
     v.extend(frame_end_cap::COMMANDS.iter());
@@ -984,6 +991,7 @@ fn gather_command_specs() -> Vec<&'static CommandSpec> {
     v.extend(drawing_ui::COMMANDS.iter());
     v.extend(render::COMMANDS.iter());
     v.extend(render_ui::COMMANDS.iter());
+    v.extend(sim::COMMANDS.iter());
     v
 }
 

@@ -23,6 +23,10 @@ use crate::{SolveApp, icons};
 use solidcraft_theme::Tokens;
 use solidcraft_viewport_egui::ViewportCallback;
 
+fn cam_body_visible(app: &SolveApp, name: &str) -> bool {
+    app.body_drawn(name)
+}
+
 #[cfg(test)]
 #[path = "viewport_appearance_tests.rs"]
 mod appearance_tests;
@@ -1322,6 +1326,16 @@ fn in_view(proj: &Proj, b: &solidcraft_engine::geom::Aabb3) -> bool {
     }
 }
 
+/// The key of the model scene: its own scene key, and what only it draws, the simulation's stock and
+/// cutting tool. The sketch and highlight scenes are keyed by `scene_key` alone, so a re-mesh or a
+/// cursor step leaves them as they were.
+pub(crate) fn model_scene_key(app: &SolveApp) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    scene_key(app).hash(&mut h);
+    crate::sim_stock::model_key(app).hash(&mut h);
+    h.finish()
+}
+
 fn scene_key(app: &SolveApp) -> u64 {
     scene_key_with_lod(scene_key_base(app), lod_generation(app))
 }
@@ -1408,6 +1422,11 @@ fn base_scene_key_with_names(
     app.session.visibility.hidden_folders.hash(&mut h);
     app.session.visibility.hidden_profiles.hash(&mut h);
     display_opacity_key(app).hash(&mut h);
+    crate::manufacture_workspace::setup_body_key(app).hash(&mut h);
+    crate::manufacture_toolpaths::key(app).hash(&mut h);
+    // Whether the simulation hides the bodies: the stock itself is only in the model scene's key.
+    crate::sim_stock::hides_bodies(app).hash(&mut h);
+    crate::sim_stock::model_opacity(app).to_bits().hash(&mut h);
     app.session.active_component.hash(&mut h);
     app.session.active_occurrence_path.hash(&mut h);
     app.preview.effective_replaced().hash(&mut h);
@@ -2555,7 +2574,7 @@ fn resolve_appearance(app: &SolveApp, doc: &solidcraft_engine::doc::Document, b:
     ResolvedAppearance {
         component: solidcraft_engine::view::component_color(s, b.component).map(|[r, g, b]| Color32::from_rgb(r, g, b)),
         body: body_color(doc, b),
-        opacity: doc.model_body_opacity(b),
+        opacity: doc.model_body_opacity(b) * f64::from(crate::sim_stock::model_opacity(app)),
         display: app.display_opacity(&b.name),
         face_looks: if s.colored_components.is_none() { doc.face_colors(b).into_iter().collect() } else { Default::default() },
         pbr: doc.model_body_look(b).and_then(|l| l.pbr),
@@ -3856,6 +3875,12 @@ fn build_scene_published(app: &SolveApp) -> (GpuScene, PublishedBlocks) {
     isocurves(&mut sc, app);
     control_nets(&mut sc, app);
     crate::edit_in_place::draw_context(app, &mut sc);
+    // While a simulation's stock is shown the toolpaths would hide the cut, so only one is drawn.
+    if crate::sim_stock::hides_bodies(app) {
+        crate::sim_stock::draw(&mut sc, app);
+    } else {
+        crate::manufacture_toolpaths::draw(&mut sc, app);
+    }
     let mut block_of = std::collections::HashMap::with_capacity(sc.blocks.len() * 8);
     for (i, block) in draws.iter().enumerate() {
         for d in block {
@@ -7448,7 +7473,7 @@ fn feature_parts(app: &SolveApp, id: u64, shown_only: bool) -> Vec<Sel> {
     let st = crate::open_meshing::shown_world(app);
     let mut out = Vec::new();
     for b in &st.bodies {
-        if shown_only && (!app.body_visible(&b.name) || app.preview.effective_replaced().contains(&b.name)) {
+        if shown_only && (!cam_body_visible(app, &b.name) || app.preview.effective_replaced().contains(&b.name)) {
             continue;
         }
         let names = solidcraft_engine::doc::naming::face_names(b);
@@ -7849,7 +7874,7 @@ pub(crate) fn displayed_selection(app: &SolveApp, item: &Sel) -> Vec<Sel> {
             .occurrence_bodies(path, true)
             .unwrap_or_default()
             .into_iter()
-            .filter(|name| app.body_visible(name))
+            .filter(|name| cam_body_visible(app, name))
             .map(|name| Sel::Body { name })
             .collect(),
         _ => grouped_selection_in(&crate::open_meshing::still_world(app), item),
@@ -11328,7 +11353,7 @@ fn show_view(app: &mut SolveApp, ui: &mut egui::Ui) {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
     }
     crate::frame_watch::step(app, "display refinement");
-    let key = scene_key(app);
+    let key = model_scene_key(app);
     let t0 = crate::now_ms();
     // Drawn on the GPU; without one (the headless harness, tests) the model is not drawn.
     if app.viewport.gpu.is_some() {
@@ -12660,6 +12685,7 @@ fn show_view(app: &mut SolveApp, ui: &mut egui::Ui) {
         crate::select_other::show(app, ui.ctx());
         crate::viewport_status::show(app, ui.ctx(), notice);
         crate::viewport_status_fixture::show(app, ui.ctx(), notice);
+        crate::sim_stock::playback(app, ui, overlay_rect);
     }
     // The operations under way first, then the selection's measurement in the corner (clear of
     // them), then the notices and the agent chip above both, so the 3D mouse picture can keep
@@ -12693,7 +12719,7 @@ fn show_view(app: &mut SolveApp, ui: &mut egui::Ui) {
         let calibration = app.preferences.space_mouse_calibrations.get(device);
         let position = app.preferences.space_mouse_ghost_position;
         let navigation = app.viewport.layout.as_ref().map(|layout| layout.navigation);
-        let obstacles = navigation.into_iter().chain(toasts).collect::<Vec<_>>();
+        let obstacles = navigation.into_iter().chain(crate::sim_stock::playback_rect(app)).chain(toasts).collect::<Vec<_>>();
         // The Viewport positions sit in the content area, Left Window in the corner of the whole
         // window; all stay above the History card and the other bottom panels, like the bottom
         // readouts. Left Viewport moves right of a Browser grown down over its corner.
@@ -12895,6 +12921,7 @@ pub(crate) fn transient_messages(app: &mut SolveApp, ui: &egui::Ui, viewport: Re
     }
     obstacles.extend(readout);
     obstacles.extend(app.operations.rect);
+    obstacles.extend(crate::sim_stock::playback_rect(app));
     let view = window_message_rect(app, viewport);
     let mut free = crate::viewport_layout::free_rect(view, &obstacles).shrink(t.space_8);
     if ToastPlace::current(ui.ctx()) == ToastPlace::Corner {
@@ -14538,6 +14565,7 @@ fn paint_device_pivot(app: &SolveApp, painter: &egui::Painter, proj: &Proj) {
 }
 
 fn overlays(app: &SolveApp, painter: &egui::Painter, proj: &Proj) {
+    crate::manufacture_setup::paint_overlays(app, painter, proj);
     let t = Tokens::get();
     let st = crate::open_meshing::shown_world(app);
     for item in app.session.selection.iter().chain(app.dialog.iter().flat_map(|d| d.inputs.iter().flat_map(|i| i.items.iter()))) {

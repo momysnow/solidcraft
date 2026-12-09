@@ -310,6 +310,11 @@ mod fillet_spline_handle_tests;
 pub(crate) mod import_report;
 mod module_host;
 mod modules;
+pub mod manufacture_operation;
+pub mod manufacture_setup;
+pub mod manufacture_toolpaths;
+pub mod manufacture_tools;
+pub mod manufacture_workspace;
 pub mod mouse_gesture;
 use solidcraft_ui_kit::nav_bar;
 pub(crate) mod navigation;
@@ -417,6 +422,9 @@ pub mod shell;
 #[cfg(test)]
 mod shell_face_sketch_ui_tests;
 pub mod shortcut_box;
+pub mod sim_path;
+pub mod sim_stock;
+pub mod sim_view;
 pub mod sketch3d;
 #[cfg(test)]
 mod sketch3d_frame_ui_tests;
@@ -1016,6 +1024,9 @@ pub struct SolveApp {
     pub viewport: viewport::ViewportState,
     pub render_workspace: render_workspace::State,
     pub drawing_workspace: drawing_workspace::State,
+    pub manufacture_workspace: manufacture_workspace::State,
+    /// The G-code simulation's stock as drawn in the viewport (see [`sim_stock`]).
+    pub sim_stock: sim_stock::State,
     pub tool: Option<tools::Tool>,
     pub(crate) ink_color: Option<[u8; 3]>,
     pub(crate) ink_diameter: f64,
@@ -1541,6 +1552,8 @@ impl SolveApp {
             viewport: viewport::ViewportState::default(),
             render_workspace,
             drawing_workspace: Default::default(),
+            manufacture_workspace: manufacture_workspace::State::default(),
+            sim_stock: sim_stock::State::default(),
             tool: None,
             ink_color: None,
             ink_diameter: solidcraft_engine::sketch::DEFAULT_INK_DIAMETER,
@@ -2968,6 +2981,7 @@ impl SolveApp {
                     self.edit_in_place.active = None;
                     render_workspace::reset_document(self);
                     drawing_workspace::reset_document(self);
+                    manufacture_workspace::reset_document(self);
                     dim_view::cancel();
                     self.bom = None;
                     design_properties::close_object(self);
@@ -3867,6 +3881,9 @@ impl SolveApp {
         if !section_edit && !sketch_tools::start_hook(self, id) {
             return;
         }
+        if !manufacture_workspace::start_hook(self, id) {
+            return;
+        }
         if remember_variant && solidcraft_engine_app::find_command(id).is_some_and(|c| c.info(&self.session).enabled) {
             self.preferences.sketch_variants.remember(id);
         }
@@ -4721,7 +4738,12 @@ impl SolveApp {
     /// Is a body drawn in the view, and picked there? A shown body at 0% ([`Self::display_opacity`])
     /// is neither, though the Browser shows it as shown.
     pub(crate) fn body_drawn(&self, name: &str) -> bool {
-        self.body_visible(name) && self.display_opacity(name) > 0.0
+        // Manufacture (momysnow fork): a setup shows only its bodies, and a simulation that hides
+        // the model hides them all.
+        self.body_visible(name)
+            && self.display_opacity(name) > 0.0
+            && crate::manufacture_workspace::setup_shows_body(self, name)
+            && !crate::sim_stock::hides_bodies(self)
     }
 
     /// Everything shown as selected, including the Assistant's temporary highlights.
@@ -5668,6 +5690,8 @@ impl SolveApp {
         render_workspace::sync_backend(self);
         render_workspace::tick(self, ctx);
         parts_library::tick(self, ctx);
+        manufacture_workspace::tick(self, ctx);
+        sim_stock::poll(self, ctx);
         file_load::tick(self, ctx);
         dialogs_insert_drawing::tick(self);
         save_job::tick(self, false);
@@ -6373,6 +6397,8 @@ impl SolveApp {
             // The model view is not drawn, so no shown dimension can be double-clicked.
             dim_view::set_model_drawn(Vec::new());
             render_workspace::show(self, ui);
+        } else if manufacture_workspace::active(self) {
+            manufacture_workspace::show(self, ui);
         } else {
             viewport::show(self, ui);
         }

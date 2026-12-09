@@ -1211,6 +1211,8 @@ pub fn enter(app: &mut SolveApp, render: bool) -> Result<(), String> {
                 return Err(tr!("render.error_finish_operation").into());
             }
         }
+        // Render replaces Manufacture: both workspaces must not draw together.
+        crate::manufacture_workspace::exit(app);
         let entering = !active(app);
         if entering {
             app.render_workspace.displayed.clear();

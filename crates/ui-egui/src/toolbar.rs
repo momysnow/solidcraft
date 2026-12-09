@@ -1433,7 +1433,7 @@ pub(crate) fn ribbon_label(app: &SolveApp, label: &str) -> String {
 /// tab style; SHEET METAL is an ordinary tab otherwise. WELDMENTS selects itself on a frame member
 /// but keeps the ordinary tab look, as MODEL has when selected.
 pub(crate) fn contextual_tab(app: &SolveApp, tab: &str) -> bool {
-    tab == "SKETCH" || (tab == "SHEET METAL" && crate::workspace::sheet_body(app).is_some())
+    tab == "SKETCH" || tab == crate::manufacture_workspace::SIMULATION_TAB || (tab == "SHEET METAL" && crate::workspace::sheet_body(app).is_some())
 }
 
 /// The names a tab is also published under: the tabs it took over.
