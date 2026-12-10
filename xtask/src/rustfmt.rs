@@ -107,7 +107,8 @@ pub fn run(root: &Path, check: bool) -> Result<(), String> {
 /// workspace has, and the same for each dependency given by `path`, however deep. `metadata` is
 /// `cargo metadata --no-deps` for a manifest, or `None` where there is no such file (a path
 /// dependency that is not checked out). A registry or git dependency has no `path` and is left
-/// alone, as is a `[patch]` (the vendored crates): its dependents name it without one.
+/// alone, as is a vendored crate: a `[patch]`, whose dependents name it without one, or a path
+/// dependency under a `vendor` folder (CamCraft's libraries), kept as its upstream wrote it.
 fn roots(manifest: &Path, metadata: &mut dyn FnMut(&Path) -> Result<Option<serde_json::Value>, String>) -> Result<Roots, String> {
     let mut roots = Roots::new();
     let mut taken = BTreeSet::new();
@@ -129,7 +130,7 @@ fn roots(manifest: &Path, metadata: &mut dyn FnMut(&Path) -> Result<Option<serde
                 roots.entry(edition.to_string()).or_default().insert(PathBuf::from(file));
             }
             for dependency in package["dependencies"].as_array().ok_or_else(|| odd("dependencies"))? {
-                if let Some(dir) = dependency["path"].as_str() {
+                if let Some(dir) = dependency["path"].as_str().filter(|d| !Path::new(d).components().any(|c| c.as_os_str() == "vendor")) {
                     todo.push(Path::new(dir).join("Cargo.toml"));
                 }
             }
@@ -263,6 +264,22 @@ mod tests {
         let err = roots(Path::new("/ws/Cargo.toml"), &mut |_| Ok(Some(json!({ "packages": [{ "manifest_path": "/ws/Cargo.toml" }] })))).unwrap_err();
         assert!(err.contains("no targets"), "{err}");
         assert!(roots(Path::new("/ws/Cargo.toml"), &mut |_| Err("cargo metadata: failed".into())).is_err());
+    }
+
+    #[test]
+    fn vendored_path_dependencies_are_left_alone() {
+        let found = roots(Path::new("/ws/Cargo.toml"), &mut |m| {
+            Ok(match m.to_str() {
+                Some("/ws/Cargo.toml") => Some(json!({ "packages": [{
+                    "manifest_path": "/ws/Cargo.toml",
+                    "targets": [{ "edition": "2024", "src_path": "/ws/src/lib.rs" }],
+                    "dependencies": [{ "path": "/ws/vendor/camcraft/crates/motion" }],
+                }] })),
+                _ => panic!("asked for {m:?}"),
+            })
+        })
+        .unwrap();
+        assert_eq!(found["2024"].iter().collect::<Vec<_>>(), [Path::new("/ws/src/lib.rs")]);
     }
 
     /// The fault: this workspace's files as one command line are past what Windows starts.
