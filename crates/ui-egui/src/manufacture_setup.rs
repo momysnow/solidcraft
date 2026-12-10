@@ -599,9 +599,9 @@ fn paint_setup(app: &SolveApp, painter: &egui::Painter, proj: &viewport::Proj, s
     let model = model_bounds(app, &setup.model_bodies);
     let (min, max) = stock_box(setup, model);
     let t = solidcraft_theme::Tokens::get();
-    let o = solidcore_record::Vec3::new(wcs.origin[0], wcs.origin[1], wcs.origin[2]);
+    let o = cad_values::Vec3::new(wcs.origin[0], wcs.origin[1], wcs.origin[2]);
     let len = triad_len(model.unwrap_or((min, max)));
-    let axis = |v: [f64; 3]| solidcore_record::Vec3::new(v[0] * len, v[1] * len, v[2] * len);
+    let axis = |v: [f64; 3]| cad_values::Vec3::new(v[0] * len, v[1] * len, v[2] * len);
     if let Some(origin) = proj.to_screen(o) {
         for (dir, color) in [(wcs.x_axis, t.axis_x), (wcs.y_axis, t.axis_y), (wcs.z_axis(), t.axis_z)] {
             if let Some(tip) = proj.to_screen(o + axis(dir)) {
@@ -625,8 +625,8 @@ fn paint_setup(app: &SolveApp, painter: &egui::Painter, proj: &viewport::Proj, s
     for e in edges {
         let a = corners[e[0]];
         let b = corners[e[1]];
-        let wa = solidcore_record::Vec3::new(a[0], a[1], a[2]);
-        let wb = solidcore_record::Vec3::new(b[0], b[1], b[2]);
+        let wa = cad_values::Vec3::new(a[0], a[1], a[2]);
+        let wb = cad_values::Vec3::new(b[0], b[1], b[2]);
         if let (Some(sa), Some(sb)) = (proj.to_screen(wa), proj.to_screen(wb)) {
             painter.line_segment([sa, sb], egui::Stroke::new(1.5, stock_color));
         }
@@ -637,7 +637,7 @@ fn paint_setup(app: &SolveApp, painter: &egui::Painter, proj: &viewport::Proj, s
     let hover = painter.ctx().input(|i| i.pointer.hover_pos());
     let origin = wcs.origin;
     for (_bp, world) in box_points(min, max) {
-        let p = solidcore_record::Vec3::new(world[0], world[1], world[2]);
+        let p = cad_values::Vec3::new(world[0], world[1], world[2]);
         let Some(sp) = proj.to_screen(p) else { continue };
         let active = (origin[0] - world[0]).abs() < 1e-3 && (origin[1] - world[1]).abs() < 1e-3 && (origin[2] - world[2]).abs() < 1e-3;
         let hot = hover.is_some_and(|h| h.distance(sp) <= 14.0);
@@ -703,7 +703,7 @@ fn box_points(min: [f64; 3], max: [f64; 3]) -> Vec<(BoxPoint, [f64; 3])> {
 fn nearest_box_point(proj: &viewport::Proj, screen: egui::Pos2, min: [f64; 3], max: [f64; 3], radius: f32) -> Option<(BoxPoint, [f64; 3])> {
     let mut best: Option<(f32, BoxPoint, [f64; 3])> = None;
     for (bp, world) in box_points(min, max) {
-        let p = solidcore_record::Vec3::new(world[0], world[1], world[2]);
+        let p = cad_values::Vec3::new(world[0], world[1], world[2]);
         let Some(sp) = proj.to_screen(p) else { continue };
         let d = sp.distance(screen);
         if d <= radius && best.is_none_or(|(bd, _, _)| d < bd) {

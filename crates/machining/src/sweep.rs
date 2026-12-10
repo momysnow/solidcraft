@@ -14,7 +14,7 @@
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use solidcore_record::Vec3;
+use cad_values::Vec3;
 
 use solidcraft_geom::Aabb3;
 

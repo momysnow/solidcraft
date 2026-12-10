@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use solidcore_record::Vec3;
+use cad_values::Vec3;
 
 use super::Stock;
 use crate::SimError;

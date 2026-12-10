@@ -22,7 +22,7 @@
 
 use std::collections::HashMap;
 
-use solidcore_record::Vec3;
+use cad_values::Vec3;
 
 use solidcraft_geom::Mesh;
 

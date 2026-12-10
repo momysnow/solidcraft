@@ -6,7 +6,7 @@ use super::CommandSpec;
 use crate::params::{bad, str_};
 use crate::{Result, Session};
 use serde_json::{Value, json};
-use solidcore_record::Vec3;
+use cad_values::Vec3;
 use solidcraft_doc::cam::ToolKind;
 #[allow(unused_imports)]
 use solidcraft_geom::prelude::*;
@@ -27,7 +27,7 @@ fn sections_of(gcode: &str) -> Vec<Value> {
         .lines()
         .enumerate()
         .filter_map(|(i, line)| {
-            let text = line.trim().trim_start_matches(|c| c == '(' || c == ';').trim_end_matches(')').trim();
+            let text = line.trim().trim_start_matches(['(', ';']).trim_end_matches(')').trim();
             let (name, rest) = text.rsplit_once(": T")?;
             let mut parts = rest.split_whitespace();
             let tool = parts.next()?;

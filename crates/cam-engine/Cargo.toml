@@ -9,7 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-solidcore-record = { workspace = true }
+cad-values = { workspace = true }
 serde_json = { workspace = true }
 camcraft-motion = { path = "../../vendor/camcraft/crates/motion" }
 camcraft-post = { path = "../../vendor/camcraft/crates/post" }

@@ -1,5 +1,5 @@
 use super::*;
-use solidcore_record::Loop2;
+use cad_values::Loop2;
 use solidcraft_machining::gcode::{CodeTable, parse};
 use solidcraft_machining::toolpath::Severity;
 
@@ -72,6 +72,20 @@ fn bad_input_is_refused_by_name() {
     let nan = ToolShape { diameter: f64::NAN, ..mill() };
     assert!(contour(&plate(), &nan, &p, &cut()).is_err());
     assert!(contour(&[], &mill(), &p, &cut()).is_err());
+    let coarse = ContourParams { tolerance: 5.0, ..p };
+    assert!(contour(&plate(), &mill(), &coarse, &cut()).is_err_and(|e| e.contains("tolerance")));
+    let wide = PocketParams { stepover: 7.0, climb: true, stock_to_leave: 0.0, tolerance: 0.01, ramp: false };
+    assert!(pocket(&plate(), &mill(), &wide, &cut()).is_err_and(|e| e.contains("stepover")));
+}
+
+#[test]
+fn a_blocking_finding_holds_the_post() {
+    let p = ContourParams { side: Side::Outside, climb: true, stock_to_leave: 0.0, tolerance: 0.01 };
+    let mut path = contour(&plate(), &mill(), &p, &cut()).expect("contour");
+    assert!(path.blocking.is_empty(), "{:?}", path.blocking);
+    path.blocking.push("a gouge".into());
+    let section = Section { name: "Outside", tool_number: 1, tool_diameter: 6.0, tool_kind: "flat end mill", spindle_rpm: 8000.0, coolant: false, path: &path, cut: cut() };
+    assert!(post("linuxcnc", "Setup1", 1, &[section]).is_err_and(|e| e.contains("cannot be posted")));
 }
 
 #[test]

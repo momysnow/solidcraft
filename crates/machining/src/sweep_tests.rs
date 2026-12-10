@@ -1,5 +1,5 @@
 use super::{ArcFixedAxis, FlatTool, LinearFixedAxis, MAX_ARC_TURNS, Sweep, brent_min, fiber};
-use solidcore_record::Vec3;
+use cad_values::Vec3;
 #[allow(unused_imports)]
 use solidcraft_geom::prelude::*;
 

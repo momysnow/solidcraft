@@ -6,7 +6,7 @@
 //! values, mapped onto the toolpath engine (`solidcraft-cam-engine`) only at post time.
 
 use serde::{Deserialize, Serialize};
-use solidcore_record::{Loop2, Region2, Vec2, Vec3};
+use cad_values::{Loop2, Region2, Vec2, Vec3};
 pub use crate::cam_tool::*;
 use solidcraft_geom::prelude::*;
 

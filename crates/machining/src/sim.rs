@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use solidcore_record::Vec3;
+use cad_values::Vec3;
 
 use crate::SimError;
 use crate::dexel::Stock;

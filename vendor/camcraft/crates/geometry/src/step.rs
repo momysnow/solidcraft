@@ -71,6 +71,7 @@ pub struct StepMesh {
 pub const COARSEN_TRIES: u32 = 6;
 
 /// The most one coarsening multiplies the chord by.
+#[cfg(feature = "import")]
 const COARSEN_MAX_STEP: f64 = 16.0;
 
 /// The advice a mesh refusal ends with (the wording of the earlier STEP

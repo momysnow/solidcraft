@@ -13,7 +13,7 @@ use camcraft_motion::machining2d::{self as m2d, CornerRelief, Lead, PocketStrate
 use camcraft_motion::path_picks::PathPicks;
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, verify};
 use camcraft_post::post::{self as cpost, CoolantMode, Dump, cnc};
-use solidcore_record::{Region2, Seg2, Vec2};
+use cad_values::{Region2, Seg2, Vec2};
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -126,8 +126,10 @@ pub struct PocketParams {
 #[derive(Clone, Debug)]
 pub struct Toolpath {
     pub path: ClPath,
-    /// The generator's notes and the verifier's findings, as sentences. They do not stop posting.
+    /// The generator's notes and the verifier's advisory findings, as sentences.
     pub warnings: Vec<String>,
+    /// The verifier's findings that hold the post (a gouge, a rapid through stock, a shank hit…).
+    pub blocking: Vec<String>,
 }
 
 impl Toolpath {
@@ -205,6 +207,17 @@ fn flatten(regions: &[Region2], tol: f64) -> Result<Region> {
     Region::new(loops).map_err(|e| format!("the profiles: {e}"))
 }
 
+/// Stock to leave may be negative (a tool smaller than drawn) but not past the tool's radius.
+fn check_finish(stock_to_leave: f64, tolerance: f64, tool: &ToolShape) -> Result<()> {
+    if !(stock_to_leave.is_finite() && stock_to_leave > -tool.diameter * 0.5) {
+        return Err("the stock to leave must be a number above minus the tool radius".into());
+    }
+    if !(1e-4..=1.0).contains(&tolerance) {
+        return Err("the tolerance must be between 0.0001 and 1 mm".into());
+    }
+    Ok(())
+}
+
 fn point(center: Vec2, radius: f64, angle: f64) -> Point2 {
     Point2::new(center.x + radius * angle.cos(), center.y + radius * angle.sin())
 }
@@ -212,6 +225,7 @@ fn point(center: Vec2, radius: f64, angle: f64) -> Point2 {
 pub fn contour(regions: &[Region2], tool: &ToolShape, p: &ContourParams, cut: &Cut) -> Result<Toolpath> {
     cut.check()?;
     tool.check()?;
+    check_finish(p.stock_to_leave, p.tolerance, tool)?;
     let region = flatten(regions, p.tolerance)?;
     let h = cut.heights;
     let params = m2d::ContourParams {
@@ -258,6 +272,10 @@ pub fn adaptive(regions: &[Region2], tool: &ToolShape, p: &PocketParams, cut: &C
 fn clear(regions: &[Region2], tool: &ToolShape, p: &PocketParams, cut: &Cut, strategy: PocketStrategy, entry: Entry3D) -> Result<Toolpath> {
     cut.check()?;
     tool.check()?;
+    check_finish(p.stock_to_leave, p.tolerance, tool)?;
+    if !(p.stepover > 0.0 && p.stepover <= tool.diameter) {
+        return Err(format!("the stepover must be above 0 and at most the tool diameter ({} mm)", tool.diameter));
+    }
     let region = flatten(regions, p.tolerance)?;
     let h = cut.heights;
     let params = m2d::PocketParams {
@@ -313,8 +331,11 @@ fn checked(path: ClPath, region: &Region, mode: Mode, tool: &ToolShape, stock_to
         thin_stock: None,
     };
     let mut warnings = path.notes.clone();
-    warnings.extend(verify(&path, &cx).iter().map(ToString::to_string));
-    Toolpath { path, warnings }
+    let mut blocking = Vec::new();
+    for w in verify(&path, &cx) {
+        if w.blocks_post() { blocking.push(w.to_string()) } else { warnings.push(w.to_string()) }
+    }
+    Toolpath { path, warnings, blocking }
 }
 
 /// One operation of a program to post.
@@ -361,6 +382,9 @@ pub fn post(post_name: &str, setup_name: &str, work_offset: u8, sections: &[Sect
     let (post, cps, extension) = script(post_name).ok_or_else(|| format!("unknown post `{post_name}` (built-in: {})", POSTS.join(", ")))?;
     if sections.is_empty() {
         return Err("there is nothing to post".into());
+    }
+    if let Some(s) = sections.iter().find(|s| !s.path.blocking.is_empty()) {
+        return Err(format!("`{}` cannot be posted: {}", plain(s.name), s.path.blocking.join("; ")));
     }
     let names: Vec<String> = sections.iter().map(|s| plain(s.name)).collect();
     let setup_name = plain(setup_name);

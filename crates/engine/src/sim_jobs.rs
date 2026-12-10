@@ -17,7 +17,7 @@
 //! shortcut: a checkpoint is not kept for a forward seek past it, so the moves after a backward seek are
 //! cut again. Upgrade: keep the later checkpoints, sorted, and skip them on the way forward.
 
-use solidcore_record::Vec3;
+use cad_values::Vec3;
 
 #[allow(unused_imports)]
 use solidcraft_geom::prelude::*;

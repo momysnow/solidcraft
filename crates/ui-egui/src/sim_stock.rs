@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc::Receiver, mpsc::TryRecvError};
 use std::time::Duration;
 
 use serde_json::json;
-use solidcore_record::Vec3;
+use cad_values::Vec3;
 use solidcraft_engine::geom::{Mesh, prelude::*};
 use solidcraft_machining::dexel::Stock;
 use solidcraft_machining::mesh;
@@ -51,7 +51,6 @@ const TOOL_SIDES: usize = 24;
 const BAR_SHARE: f32 = 0.7;
 const BAR_MIN_WIDTH: f32 = 520.0;
 const BAR_MAX_WIDTH: f32 = 1100.0;
-/// The speed slider's width, in points.
 
 /// The meshes of the chunks in one batch, by display index: `None` for a chunk with no surface now.
 type Batch = Vec<([usize; 3], Option<Surface>)>;
@@ -387,7 +386,7 @@ fn operation_jump(sections: &[(String, f64, f64, usize)], shown: f64, total: f64
     if forward {
         sections.iter().map(|s| s.1).find(|&start| start > shown + 1.0e-6).unwrap_or(total)
     } else {
-        sections.iter().map(|s| s.1).filter(|&start| start < shown - 1.0).last().unwrap_or(0.0)
+        sections.iter().map(|s| s.1).rev().find(|&start| start < shown - 1.0).unwrap_or(0.0)
     }
 }
 

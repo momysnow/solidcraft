@@ -4,7 +4,7 @@
 //! expressions evaluated when posting.
 
 use serde_json::{Value, json};
-use solidcore_record::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
+use cad_values::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
 use solidcraft_cam_engine::{ContourParams, Cut, Feeds, Heights, POSTS, PocketParams, Section, Side, ToolShape, Toolpath, adaptive, contour, pocket};
 use solidcraft_doc::cam::{
     CamAdaptiveParams, CamContourParams, CamCut, CamFaceRef, CamGeometry, CamOperation, CamPocketParams, CamSettings, CamSetup, CamSide, MAX_OPS,
@@ -908,7 +908,11 @@ fn tool_shape(tool: &Tool) -> ToolShape {
 fn build_path(s: &Session, setup: &CamSetup, op: &CamOperation) -> std::result::Result<Toolpath, String> {
     let regions = resolve_geometry(s, setup, op.geometry())?;
     let cut = engine_cut(s, op.cut())?;
-    let tool = tool_shape(s.doc.cam.tool(op.tool()).ok_or_else(|| format!("there is no tool {}", op.tool()))?);
+    let tool = s.doc.cam.tool(op.tool()).ok_or_else(|| format!("there is no tool {}", op.tool()))?;
+    if tool.kind == ToolKind::Drill {
+        return Err(format!("tool {} is a drill; contour, pocket and adaptive need an end mill", tool.number));
+    }
+    let tool = tool_shape(tool);
     match op {
         CamOperation::Contour { params, .. } => contour(&regions, &tool, &engine_contour(s, params)?, &cut),
         CamOperation::Pocket { params, .. } => pocket(&regions, &tool, &engine_pocket(s, params)?, &cut),

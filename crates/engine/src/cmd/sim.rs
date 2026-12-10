@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::Value;
-use solidcore_record::Vec3;
+use cad_values::Vec3;
 #[allow(unused_imports)]
 use solidcraft_geom::prelude::*;
 use solidcraft_machining::SimError;

@@ -803,7 +803,7 @@ G0 Z5", "resolution": 0.5});
 
     /// Whether the drawn cutting tool has its base fan at `tip`, facing against `axis`.
     fn tool_base_at(app: &SolveApp, tip: [f64; 3], axis: [f64; 3]) -> bool {
-        let (tip, axis) = (solidcore_record::Vec3::from(tip), solidcore_record::Vec3::from(axis));
+        let (tip, axis) = (cad_values::Vec3::from(tip), cad_values::Vec3::from(axis));
         crate::sim_stock::drawn_tool(app)
             .iter()
             .flatten()

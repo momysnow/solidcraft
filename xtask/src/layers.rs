@@ -95,7 +95,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("kernel", Class::Layer(1)),
     ("render", Class::Layer(1)),
     // manufacturing: CamCraft's toolpaths, verification and posts behind our types (no document, no kernel)
-    ("cam-engine", Class::Layer(1)),
+    ("cam-engine", Class::Layer(2)),
     ("machining", Class::Layer(1)),
     // multibody dynamics (rigid bodies, joints, forces, time integration; geom only)
     ("dynamics", Class::Layer(1)),
