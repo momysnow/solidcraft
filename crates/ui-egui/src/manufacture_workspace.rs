@@ -381,7 +381,7 @@ mod tests {
         let state = h.app.manufacture_workspace.op_dialog.clone().unwrap_or_else(|| panic!("Pocket opens its window"));
         assert_eq!((state.kind, state.setup.as_str(), state.geometry), (crate::manufacture_operation::OpKind::Pocket, "Top", 1));
         h.frames(2);
-        let state = crate::manufacture_operation::OpDialogState { tool: 1, new_diameter: 4.0, bottom: -2.0, ..state };
+        let state = crate::manufacture_operation::OpDialogState { tool: 1, new_diameter: 4.0, stepover: 2.0, bottom: -2.0, ..state };
         assert!(crate::manufacture_operation::save(&mut h.app, &state), "{:?}", h.app.status);
         let ops = &h.app.session.doc.cam.setup("Top").map(|s| s.operations.clone()).unwrap_or_default();
         assert!(ops.iter().any(|o| o.name() == state.name && o.tool() == 2), "a pocket on the new tool T2");

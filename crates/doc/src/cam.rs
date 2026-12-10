@@ -3,11 +3,11 @@
 //!
 //! Operation geometry is a sketch profile or a planar face (resolved when posting), not a
 //! copied polygon, so toolpaths follow the design. Depths, feeds and stepdowns are [`Expr`]
-//! values, mapped onto `solidcraft-cam` only at post time.
+//! values, mapped onto the toolpath engine (`solidcraft-cam-engine`) only at post time.
 
 use serde::{Deserialize, Serialize};
 use solidcore_record::{Loop2, Region2, Vec2, Vec3};
-use solidcraft_cam::{Post, Tool};
+pub use crate::cam_tool::*;
 use solidcraft_geom::prelude::*;
 
 use crate::{DocError, Expr, ProfileSel, Result};
@@ -24,6 +24,16 @@ pub const MAX_LOOP_POINTS: usize = 10_000;
 pub const MAX_HOLES: usize = 1_000;
 /// Most regions in one operation.
 pub const MAX_REGIONS: usize = 256;
+
+/// A post saved on the design by name. The toolpath engine posts with its built-in scripts, chosen by
+/// this name; the other fields an older design saved (a whole post dialect) are kept as they were,
+/// so the design saves them back unchanged, but no longer shape the code.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Post {
+    pub name: String,
+    #[serde(flatten)]
+    pub kept: serde_json::Map<String, serde_json::Value>,
+}
 
 /// The design's CAM data: tools, setups and optional named posts.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

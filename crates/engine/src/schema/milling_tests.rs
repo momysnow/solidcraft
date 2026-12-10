@@ -56,10 +56,10 @@ fn a_post_replies_with_its_schema() {
     matches(&r, false);
     assert_eq!(r["format"], "gcode");
     assert_eq!(r["operations"], 2);
-    assert_eq!(r["readback"]["within"], true);
+    assert!(r["cut_length"].as_f64().is_some_and(|l| l > 0.0), "{r}");
     let renamed = run(&mut s, "cam.post", json!({"setup": "Top", "post": "rs274", "program": "Plate rev 2"}));
     matches(&renamed, false);
-    assert_eq!(renamed["post"], "rs274");
+    assert_eq!(renamed["post"], "linuxcnc", "rs274 is the old name of the LinuxCNC post");
     // A misspelt key warns in Warn mode and still posts.
     let warned = run(&mut s, "cam.post", json!({"setup": "Top", "postname": "x"}));
     matches(&warned, true);
@@ -79,7 +79,7 @@ fn a_tool_keeps_its_catalogue_fields_and_presets() {
     assert_eq!((t.vendor.as_str(), t.product_id.as_str(), t.holder.as_deref()), ("Acme", "R6", Some("er16-sk40")));
     assert_eq!((t.shoulder_length, t.overall_length), (Some(24.0), Some(60.0)));
     assert_eq!((t.spindle_rpm, t.feed, t.plunge_feed), (Some(12000.0), Some(900.0), Some(300.0)));
-    assert_eq!(t.presets[0].coolant, solidcraft_cam::Coolant::Mist);
+    assert_eq!(t.presets[0].coolant, solidcraft_doc::cam::Coolant::Mist);
     assert_eq!(t.presets[0].ramp_feed, Some(450.0));
     let bad = json!({"number": 8, "diameter": 6, "flute_length": 18, "presets": [{"name": "x", "spindle_rpm": -1, "feed": 1, "plunge_feed": 1}]});
     assert!(s.execute("cam.tool.define", &bad).is_err());

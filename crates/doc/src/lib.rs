@@ -16,6 +16,7 @@ mod body_transfer_sheet;
 pub mod bom;
 mod browser_tree;
 pub mod cam;
+pub mod cam_tool;
 pub mod newer_file;
 pub mod pbr_appearance;
 pub use body_transfer::valid_transfer_matrix;

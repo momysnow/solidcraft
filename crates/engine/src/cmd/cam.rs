@@ -1,16 +1,14 @@
 //! CAM commands: tools, setups, 2D contour/pocket operations, and G-code posting through
-//! `solidcraft-cam`. Toolpaths are computed at post time and never stored on the design.
+//! `solidcraft-cam-engine` (CamCraft's libraries). Toolpaths are computed at post time and never stored on the design.
 //! Geometry is a sketch profile or planar face (or explicit polylines); depths and feeds are
 //! expressions evaluated when posting.
 
 use serde_json::{Value, json};
 use solidcore_record::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
-use solidcraft_cam::{
-    AdaptiveParams, ContourParams, Cut, Feeds, Heights, MachineOutput, Operation, PocketParams, Post, Program, Side, Tool, ToolKind, adaptive,
-    contour, pocket, readback,
-};
+use solidcraft_cam_engine::{ContourParams, Cut, Feeds, Heights, POSTS, PocketParams, Section, Side, ToolShape, Toolpath, adaptive, contour, pocket};
 use solidcraft_doc::cam::{
     CamAdaptiveParams, CamContourParams, CamCut, CamFaceRef, CamGeometry, CamOperation, CamPocketParams, CamSettings, CamSetup, CamSide, MAX_OPS,
+    MAX_PRESETS, Tool, ToolKind,
     MAX_SETUPS, MAX_TOOLS, PolygonRegion, StockBox, WcsOriginMode, default_adaptive_params, default_contour_params, default_cut,
     default_pocket_params,
 };
@@ -22,7 +20,7 @@ use solidcraft_sketch::{LinkGeom, LinkKind};
 
 use super::CommandSpec;
 use crate::params::{bad, bool_, expr, num, req_expr, str_, string_list, vec2, vec2_list, vec3};
-use crate::schema::milling::{PathKind, PostParams, PostReadback, PostResult, ToolpathOperation, ToolpathParams, ToolpathResult};
+use crate::schema::milling::{PathKind, PostParams, PostResult, ToolpathOperation, ToolpathParams, ToolpathResult};
 use crate::schema::{TypedContract, output_schema_for};
 use crate::{Result, Session};
 
@@ -74,9 +72,9 @@ pub static COMMANDS: &[CommandSpec] = &[
         .contract(&POST_CONTRACT)
         .output(output_schema_for::<PostResult>)
         .params(
-            "setup; post?: rs274 | name of a saved post (default rs274); program?: name (default the setup's) → \
-             {format, extension, code, post, operations, work_offset, readback}. The code is always read back \
-             and checked against the toolpaths.",
+            "setup; post?: linuxcnc (also rs274) | grbl | fanuc | haas | name of a post saved on the design (default \
+             linuxcnc); program?: name (default the setup's) → {format, extension, code, post, operations, work_offset, \
+             cut_length, warnings}. Every toolpath is checked by CamCraft's verifier; its findings are in `warnings`.",
         ),
     CommandSpec::new("cam.toolpath", "Toolpaths", crate::checked!("cam.toolpath", toolpath_cmd))
         .icon("list")
@@ -134,10 +132,10 @@ fn tool_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     }
     tool.holder = str_(p, "holder").map(str::to_string);
     if let Some(list) = p.get("presets") {
-        if list.as_array().is_some_and(|a| a.len() > solidcraft_cam::MAX_PRESETS) {
-            return Err(bad(cmd, format!("a tool has at most {} cutting presets", solidcraft_cam::MAX_PRESETS)));
+        if list.as_array().is_some_and(|a| a.len() > MAX_PRESETS) {
+            return Err(bad(cmd, format!("a tool has at most {} cutting presets", MAX_PRESETS)));
         }
-        let presets: Vec<solidcraft_cam::CuttingPreset> =
+        let presets: Vec<solidcraft_doc::cam::CuttingPreset> =
             serde_json::from_value(list.clone()).map_err(|e| bad(cmd, format!("`presets`: {e}")))?;
         if let Some(first) = presets.first() {
             tool.spindle_rpm = Some(first.spindle_rpm);
@@ -564,49 +562,60 @@ fn post_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     if setup.operations.is_empty() {
         return Err(bad(cmd, format!("setup `{setup_name}` has no operations")));
     }
-    let post_name = str_(p, "post").unwrap_or("rs274");
-    let post = resolve_post(&s.doc.cam, post_name).map_err(|e| bad(cmd, e))?;
-    post.validate().map_err(|e| bad(cmd, e.to_string()))?;
-    let program_name = str_(p, "program").unwrap_or(setup.name.as_str()).to_string();
-    let mut program = Program { name: program_name, operations: Vec::new(), work_offset: Some(setup.work_offset) };
+    let post_name = resolve_post(&s.doc.cam, str_(p, "post").or(setup.post.as_deref()).unwrap_or("linuxcnc")).map_err(|e| bad(cmd, e))?;
+    let mut paths = Vec::new();
     for op in &setup.operations {
         let tool = s.doc.cam.tool(op.tool()).cloned().ok_or_else(|| bad(cmd, format!("operation `{}` needs tool {}", op.name(), op.tool())))?;
-        let path = build_path(s, &setup, op).map_err(|e| bad(cmd, e))?;
+        let path = build_path(s, &setup, op).map_err(|e| bad(cmd, format!("{}: {e}", op.name())))?;
+        let cut = engine_cut(s, op.cut()).map_err(|e| bad(cmd, e))?;
         let (spindle_rpm, coolant) = match op {
             CamOperation::Contour { spindle_rpm, coolant, .. }
             | CamOperation::Pocket { spindle_rpm, coolant, .. }
             | CamOperation::Adaptive { spindle_rpm, coolant, .. } => (spindle_rpm.or(tool.spindle_rpm).unwrap_or(6000.0), *coolant),
         };
-        program.operations.push(Operation { name: op.name().into(), tool, spindle_rpm, coolant, path });
+        paths.push((op.name().to_string(), tool, spindle_rpm, coolant, path, cut));
     }
-    let code = post.encode(&program).map_err(|e| bad(cmd, e.to_string()))?;
-    let rb = readback(&code.text, &program, &post).map_err(|e| bad(cmd, e.to_string()))?;
-    if !rb.within() {
-        return Err(bad(cmd, format!("G-code read-back deviation {:.4} mm exceeds allowed {:.4} mm", rb.max_deviation, rb.allowed)));
+    let sections: Vec<Section> = paths
+        .iter()
+        .map(|(name, tool, spindle_rpm, coolant, path, cut)| Section {
+            name,
+            tool_number: tool.number,
+            tool_diameter: tool.diameter,
+            tool_kind: tool.kind.label(),
+            spindle_rpm: *spindle_rpm,
+            coolant: *coolant,
+            path,
+            cut: *cut,
+        })
+        .collect();
+    let code = solidcraft_cam_engine::post(&post_name, str_(p, "program").unwrap_or(setup.name.as_str()), setup.work_offset, &sections)
+        .map_err(|e| bad(cmd, e))?;
+    let mut warnings = Vec::new();
+    for (name, .., path, _) in &paths {
+        warnings.extend(path.warnings.iter().map(|w| format!("{name}: {w}")));
     }
+    warnings.extend(code.warnings);
     let result = PostResult {
-        format: code.format,
-        extension: code.extension,
+        format: "gcode".into(),
+        extension: code.extension.into(),
         code: code.text,
-        post: post.name,
-        operations: program.operations.len() as u64,
+        post: code.post.into(),
+        operations: paths.len() as u64,
         work_offset: setup.work_offset,
-        readback: PostReadback {
-            max_deviation: rb.max_deviation,
-            allowed: rb.allowed,
-            cut_length: rb.cut_length,
-            cut_minutes: rb.cut_minutes,
-            within: rb.within(),
-        },
+        cut_length: paths.iter().map(|(.., path, _)| path.lengths().0).sum(),
+        warnings,
     };
     serde_json::to_value(result).map_err(|e| bad(cmd, e.to_string()))
 }
 
-fn resolve_post(cam: &CamSettings, name: &str) -> std::result::Result<Post, String> {
-    if let Some(p) = cam.post(name) {
-        return Ok(p.clone());
+/// A post saved on the design is chosen by its name; the engine posts with the built-in script of that name.
+fn resolve_post(cam: &CamSettings, name: &str) -> std::result::Result<String, String> {
+    let name = cam.post(name).map_or(name, |p| p.name.as_str());
+    if solidcraft_cam_engine::is_post(name) {
+        Ok(name.to_string())
+    } else {
+        Err(format!("unknown post `{name}` (built-in: {})", POSTS.join(", ")))
     }
-    Post::builtin(name).ok_or_else(|| format!("unknown post `{name}` (built-in: {}; or save one on the design)", Post::BUILTIN.join(", ")))
 }
 
 pub(super) struct WorkFrame {
@@ -664,11 +673,12 @@ fn toolpath_cmd(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// The path's points in model coordinates, each with the kind of the move that ends there.
-fn fill_path(out: &mut ToolpathOperation, path: &solidcraft_cam::Toolpath, frame: &WorkFrame, tolerance: f64) {
-    let stats = path.stats();
-    out.length_mm = stats.cut_length + stats.rapid_length;
+fn fill_path(out: &mut ToolpathOperation, path: &Toolpath, frame: &WorkFrame, tolerance: f64) {
+    let (cut, rapid) = path.lengths();
+    out.length_mm = cut + rapid;
     let mut prev: Option<Vec3> = None;
     for (w, cutting) in path.points(tolerance) {
+        let w = Vec3::new(w[0], w[1], w[2]);
         let kind = match prev {
             _ if !cutting => PathKind::Rapid,
             // A feed that only goes down (no XY motion) is a plunge.
@@ -856,12 +866,11 @@ fn engine_contour(s: &Session, p: &CamContourParams) -> std::result::Result<Cont
         side: match p.side {
             CamSide::Outside => Side::Outside,
             CamSide::Inside => Side::Inside,
-            CamSide::On => Side::On,
+            CamSide::On => return Err("a contour on the line is not available with the CamCraft engine; pick outside or inside".into()),
         },
         climb: p.climb,
         stock_to_leave: eval_len(s, &p.stock_to_leave, "stock_to_leave")?,
         tolerance: eval_len(s, &p.tolerance, "tolerance")?,
-        ramp_angle: eval_ang(s, &p.ramp_angle, "ramp_angle")?,
     })
 }
 
@@ -871,36 +880,39 @@ fn engine_pocket(s: &Session, p: &CamPocketParams) -> std::result::Result<Pocket
         climb: p.climb,
         stock_to_leave: eval_len(s, &p.stock_to_leave, "stock_to_leave")?,
         tolerance: eval_len(s, &p.tolerance, "tolerance")?,
-        ramp_angle: eval_ang(s, &p.ramp_angle, "ramp_angle")?,
+        // CamCraft's ramp takes its own angle; any angle the design sets asks for a ramp.
+        ramp: eval_ang(s, &p.ramp_angle, "ramp_angle")? > 0.0,
     })
 }
 
-fn engine_adaptive(s: &Session, p: &CamAdaptiveParams) -> std::result::Result<AdaptiveParams, String> {
-    Ok(AdaptiveParams {
+fn engine_adaptive(s: &Session, p: &CamAdaptiveParams) -> std::result::Result<PocketParams, String> {
+    Ok(PocketParams {
         stepover: eval_len(s, &p.stepover, "stepover")?,
         climb: p.climb,
         stock_to_leave: eval_len(s, &p.stock_to_leave, "stock_to_leave")?,
         tolerance: eval_len(s, &p.tolerance, "tolerance")?,
+        ramp: false,
     })
 }
 
-fn build_path(s: &Session, setup: &CamSetup, op: &CamOperation) -> std::result::Result<solidcraft_cam::Toolpath, String> {
+fn tool_shape(tool: &Tool) -> ToolShape {
+    ToolShape {
+        diameter: tool.diameter,
+        flute_length: tool.flute_length,
+        ball: tool.kind == ToolKind::BallEndmill,
+        shank_diameter: tool.shaft_diameter,
+        stick_out: tool.stick_out,
+    }
+}
+
+fn build_path(s: &Session, setup: &CamSetup, op: &CamOperation) -> std::result::Result<Toolpath, String> {
     let regions = resolve_geometry(s, setup, op.geometry())?;
     let cut = engine_cut(s, op.cut())?;
-    let tool = s.doc.cam.tool(op.tool()).ok_or_else(|| format!("there is no tool {}", op.tool()))?;
+    let tool = tool_shape(s.doc.cam.tool(op.tool()).ok_or_else(|| format!("there is no tool {}", op.tool()))?);
     match op {
-        CamOperation::Contour { params, .. } => {
-            let params = engine_contour(s, params)?;
-            contour(&regions, tool, &params, &cut).map_err(|e| e.to_string())
-        }
-        CamOperation::Pocket { params, .. } => {
-            let params = engine_pocket(s, params)?;
-            pocket(&regions, tool, &params, &cut).map_err(|e| e.to_string())
-        }
-        CamOperation::Adaptive { params, .. } => {
-            let params = engine_adaptive(s, params)?;
-            adaptive(&regions, tool, &params, &cut).map_err(|e| e.to_string())
-        }
+        CamOperation::Contour { params, .. } => contour(&regions, &tool, &engine_contour(s, params)?, &cut),
+        CamOperation::Pocket { params, .. } => pocket(&regions, &tool, &engine_pocket(s, params)?, &cut),
+        CamOperation::Adaptive { params, .. } => adaptive(&regions, &tool, &engine_adaptive(s, params)?, &cut),
     }
 }
 
@@ -909,7 +921,7 @@ fn list_cmd(s: &mut Session, _p: &Value) -> Result<Value> {
         "tools": s.doc.cam.tools,
         "setups": s.doc.cam.setups.iter().map(setup_json).collect::<Vec<_>>(),
         "posts": s.doc.cam.posts.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
-        "builtin_posts": Post::BUILTIN,
+        "builtin_posts": POSTS,
     }))
 }
 
@@ -986,7 +998,7 @@ mod tests {
         assert!(gcode.contains("G21"));
         assert!(gcode.contains("G54"));
         assert!(gcode.contains("M30"));
-        assert!(posted["readback"]["within"].as_bool().unwrap());
+        assert!(posted["cut_length"].as_f64().unwrap() > 0.0, "{posted}");
         assert_eq!(posted["operations"], 2);
 
         let cold = Session::new(solidcraft_doc::Document::from_json(&s.doc.to_json()).unwrap());
@@ -994,7 +1006,7 @@ mod tests {
         assert_eq!(cold.doc.cam.setups[0].operations.len(), 2);
         assert!(cold.doc.format_pending.iter().any(|n| n == "cam-milling"));
         let again = run(&mut Session::new(cold.doc.as_ref().clone()), "cam.post", json!({"setup": "Top"}));
-        assert!(again["readback"]["within"].as_bool().unwrap());
+        assert!(again["cut_length"].as_f64().unwrap() > 0.0, "{again}");
     }
 
     #[test]
@@ -1020,14 +1032,14 @@ mod tests {
         let gcode = posted["code"].as_str().unwrap();
         assert!(gcode.contains("G54"));
         assert!(gcode.contains("M30"));
-        assert!(posted["readback"]["within"].as_bool().unwrap(), "read back: {}", posted["readback"]);
+        assert!(posted["cut_length"].as_f64().unwrap() > 0.0, "{posted}");
 
         // The island survives a save, a reload and a fresh post.
         let cold = Session::new(solidcraft_doc::Document::from_json(&s.doc.to_json()).unwrap());
         assert_eq!(cold.doc.cam.setups[0].operations.len(), 1);
         assert!(matches!(cold.doc.cam.setups[0].operations[0], CamOperation::Adaptive { .. }));
         let again = run(&mut Session::new(cold.doc.as_ref().clone()), "cam.post", json!({"setup": "Top"}));
-        assert!(again["readback"]["within"].as_bool().unwrap());
+        assert!(again["cut_length"].as_f64().unwrap() > 0.0, "{again}");
     }
 
     #[test]
@@ -1222,14 +1234,14 @@ mod tests {
         }
         let posted = run(&mut s, "cam.post", json!({"setup": "Top"}));
         let gcode = posted["code"].as_str().unwrap();
-        assert!(gcode.contains("Z-6"), "{gcode}");
-        assert!(posted["readback"]["within"].as_bool().unwrap());
+        assert!(gcode.contains("Z-6") && !gcode.contains("Z-8"), "{gcode}");
+        assert!(posted["cut_length"].as_f64().unwrap() > 0.0, "{posted}");
 
         run(&mut s, "parameters.change", json!({"name": "depth", "expression": "8 mm"}));
         let again = run(&mut s, "cam.post", json!({"setup": "Top"}));
         let g2 = again["code"].as_str().unwrap();
+        // Steps of 3 mm down to 8: -3, -6, then the floor at -8.
         assert!(g2.contains("Z-8"), "{g2}");
-        assert!(!g2.contains("Z-6"), "{g2}");
     }
 
     #[test]
@@ -1254,7 +1266,7 @@ mod tests {
         let posted = run(&mut s, "cam.post", json!({"setup": "Top"}));
         let gcode = posted["code"].as_str().unwrap();
         assert!(gcode.contains("G2 ") || gcode.contains("G3 "), "{gcode}");
-        assert!(posted["readback"]["within"].as_bool().unwrap());
+        assert!(posted["cut_length"].as_f64().unwrap() > 0.0, "{posted}");
     }
 
     /// A toolpath comes back in model coordinates. A polygon `outer` is already in the setup's

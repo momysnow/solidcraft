@@ -15,8 +15,6 @@ repository = "https://github.com/bherbruck/solidcraft"
 
 [workspace.dependencies]
 robust = "1.2"
-# CAM engine (MIT): exact line/arc offsets, profile passes, contour plans
-raygeo = "1.73.0"
 # internal
 craft-plugin = { path = "crates/craft-plugin" }
 craft-plugin-wasm = { path = "crates/craft-plugin-wasm" }
@@ -58,7 +56,7 @@ solidcraft-kernel-api = { path = "crates/kernel-api" }
 # A kernel of its own built against the kernel interface alone (tests of the seam)
 solidcraft-kernel-probe = { path = "crates/kernel-probe" }
 solidcraft-render = { path = "crates/render" }
-solidcraft-cam = { path = "crates/cam" }
+solidcraft-cam-engine = { path = "crates/cam-engine" }
 solidcraft-dynamics = { path = "crates/dynamics" }
 solidcraft-gpu = { path = "crates/gpu" }
 # Without its default `mesh-convert`: only the app roots (and tests) turn it on, so the kernel stub

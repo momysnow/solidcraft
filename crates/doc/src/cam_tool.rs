@@ -1,8 +1,13 @@
-//! Cutting tools.
+//! Cutting tools as a design saves them: the CAM tool library's records, read by the engine's
+//! `cam.*` commands and handed to the toolpath engine (`solidcraft-cam-engine`) as a shape.
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Result, invalid};
+type Result<T> = std::result::Result<T, String>;
+
+fn invalid<T>(why: impl Into<String>) -> Result<T> {
+    Err(why.into())
+}
 
 /// Young's modulus (GPa) for a catalogue material name (`carbide`, `hss`, …).
 /// Carbide is 600 GPa as in the #1621 stock-integrity research (cantilever example).
@@ -342,3 +347,7 @@ impl Tool {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "cam_tool_tests.rs"]
+mod tests;

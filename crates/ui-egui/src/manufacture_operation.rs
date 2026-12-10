@@ -49,7 +49,8 @@ impl OpKind {
     }
 }
 
-const SIDES: [&str; 3] = ["outside", "inside", "on"];
+// The CamCraft engine cuts beside a profile, not on it.
+const SIDES: [&str; 2] = ["outside", "inside"];
 
 #[derive(Clone, Debug)]
 pub struct OpDialogState {
@@ -204,8 +205,7 @@ fn op_fields(ui: &mut egui::Ui, state: &mut OpDialogState, tools: &[String], geo
             ui_kit::text(ui, &note, ui_kit::Text::Hint("op_faces_hint"));
         }
         if state.kind == OpKind::Contour {
-            let sides = [tr("manufacture.op.side_outside"), tr("manufacture.op.side_inside"), tr("manufacture.op.side_on")];
-            let labels = sides;
+            let labels = [tr("manufacture.op.side_outside"), tr("manufacture.op.side_inside")];
             ui_kit::choice_row(ui, tr("manufacture.op.side"), "op_side_choice", &mut state.side, &labels);
         }
     });

@@ -1,0 +1,19 @@
+[package]
+name = "solidcraft-cam-engine"
+description = "SolidCraft manufacturing: the bridge to CamCraft's toolpath, verification and post libraries (vendor/camcraft)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+solidcore-record = { workspace = true }
+serde_json = { workspace = true }
+camcraft-motion = { path = "../../vendor/camcraft/crates/motion" }
+camcraft-post = { path = "../../vendor/camcraft/crates/post" }
+
+[dev-dependencies]
+# The simulator's G-code reader: what a post writes must read back.
+solidcraft-machining = { workspace = true }

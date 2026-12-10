@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 pub struct PostParams {
     /// The setup whose operations are posted.
     pub setup: String,
-    /// A built-in post (`rs274`, `LinuxCNC`, …) or the name of a post saved
-    /// on the design. Default: `rs274`.
+    /// A built-in post (`linuxcnc` or `rs274`, `grbl`, `fanuc`, `haas`) or
+    /// the name of a post saved on the design. Default: `linuxcnc`.
     #[serde(default)]
     pub post: Option<String>,
     /// The program's name. Default: the setup's name.
@@ -18,25 +18,8 @@ pub struct PostParams {
     pub program: Option<String>,
 }
 
-/// The machine code block one posted operation produced, checked against
-/// its toolpaths.
-#[derive(Debug, Serialize, JsonSchema)]
-pub struct PostReadback {
-    /// Largest distance between a cutting move as written and as planned (mm).
-    pub max_deviation: f64,
-    /// How far the post's own precision lets the two differ (mm).
-    pub allowed: f64,
-    /// Distance at feed as written (mm).
-    pub cut_length: f64,
-    /// Time at feed as written, dwells included (minutes).
-    pub cut_minutes: f64,
-    /// Whether the written program stays within the post's precision.
-    pub within: bool,
-}
-
-/// What `cam.post` returns: the machine code, how it is tagged, and the
-/// read-back check that gates it. Always verified: a reply means the code
-/// stayed within the post's own precision of the toolpaths.
+/// What `cam.post` returns: the machine code, how it is tagged, and what
+/// CamCraft's verifier and the post script said about it.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct PostResult {
     /// The machine code language, lower-case (`"gcode"` today).
@@ -51,8 +34,11 @@ pub struct PostResult {
     pub operations: u64,
     /// The work coordinate system the program runs in, 1 to 6.
     pub work_offset: u8,
-    /// The written code held against the toolpaths it was written from.
-    pub readback: PostReadback,
+    /// Distance at feed over every operation (mm).
+    pub cut_length: f64,
+    /// The verifier's findings on each toolpath and the post script's
+    /// warnings, as sentences. They do not stop the code being written.
+    pub warnings: Vec<String>,
 }
 
 /// Read the toolpaths of a setup's operations, in model coordinates. The design does not change.

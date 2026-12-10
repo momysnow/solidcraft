@@ -50,7 +50,6 @@ solidcraft-kernel-api = { workspace = true }
 solidcraft-engine = { workspace = true }
 solidcraft-engine-app = { workspace = true }
 # CAM tool types for the Tool Library window.
-solidcraft-cam = { workspace = true }
 solidcraft-feature-forms = { workspace = true }
 solidcraft-control = { workspace = true }
 solidcraft-control-egui = { workspace = true }

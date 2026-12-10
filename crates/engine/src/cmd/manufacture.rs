@@ -7,7 +7,7 @@ use crate::params::{bad, str_};
 use crate::{Result, Session};
 use serde_json::{Value, json};
 use solidcore_record::Vec3;
-use solidcraft_cam::ToolKind;
+use solidcraft_doc::cam::ToolKind;
 #[allow(unused_imports)]
 use solidcraft_geom::prelude::*;
 

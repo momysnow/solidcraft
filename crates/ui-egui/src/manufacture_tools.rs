@@ -1,14 +1,14 @@
 //! The Tool Library window and the tool editor.
 //!
 //! Three sources: the design's tools (changed only through `cam.tool.define` and
-//! `cam.tool.remove`), the read-only base library (`solidcraft_cam::base_tools`) and the
+//! `cam.tool.remove`), the read-only base library (`solidcraft_engine::doc::cam::base_tools`) and the
 //! person's own libraries, which the host keeps between runs under [`STORAGE_KEY`].
 //! shortcut: personal libraries are UI state, not commands, so scripts and agents cannot edit
 //! them yet; move them into the session behind `cam.library.*` commands when that is needed.
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use solidcraft_cam::{Coolant, CuttingPreset, HOLDERS, Tool, ToolKind};
+use solidcraft_engine::doc::cam::{Coolant, CuttingPreset, HOLDERS, Tool, ToolKind};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_text::tr;
 
@@ -199,7 +199,7 @@ fn new_tool(number: u32) -> Tool {
 }
 
 fn next_number(tools: &[Tool]) -> u32 {
-    tools.iter().map(|t| t.number).max().unwrap_or(0).saturating_add(1).clamp(1, solidcraft_cam::MAX_TOOL_NUMBER)
+    tools.iter().map(|t| t.number).max().unwrap_or(0).saturating_add(1).clamp(1, solidcraft_engine::doc::cam::MAX_TOOL_NUMBER)
 }
 
 pub fn show_dialogs(app: &mut SolveApp, ui: &mut egui::Ui) {
@@ -254,7 +254,7 @@ fn corner_radius(t: &Tool) -> f64 {
 }
 
 fn holder_label(id: Option<&str>) -> &'static str {
-    id.and_then(solidcraft_cam::holder).map_or_else(|| tr("manufacture.tools.no_holder"), |h| h.name)
+    id.and_then(solidcraft_engine::doc::cam::holder).map_or_else(|| tr("manufacture.tools.no_holder"), |h| h.name)
 }
 
 /// Surface speed (m/min) and feed per tooth (mm) of a preset.
@@ -310,7 +310,7 @@ fn show_tool_library(app: &mut SolveApp, ui: &mut egui::Ui) {
     let Some(mut st) = app.manufacture_workspace.tool_library_dialog.clone() else {
         return;
     };
-    let base = solidcraft_cam::base_tools();
+    let base = solidcraft_engine::doc::cam::base_tools();
     let mine = app.manufacture_workspace.my_tools.clone();
     let design_count = app.session.doc.cam.tools.len();
     let mut rows: Vec<(usize, Tool)> = view_tools(app, st.view, &base).into_iter().filter(|(_, t)| matches(&st, t)).collect();
@@ -709,7 +709,7 @@ fn show_pending(app: &mut SolveApp, ui: &mut egui::Ui, st: &mut ToolLibraryState
     let ctx = ui.ctx().clone();
     match pending {
         Pending::DeleteTool => {
-            let base = solidcraft_cam::base_tools();
+            let base = solidcraft_engine::doc::cam::base_tools();
             let Some((_, tool)) = st.selected.and_then(|i| view_tools(app, st.view, &base).into_iter().nth(i)) else {
                 st.pending = None;
                 return;
@@ -874,7 +874,7 @@ fn tab_tool(ui: &mut egui::Ui, st: &mut EditToolState, libraries: &[String]) {
     let hint = tool_name(&Tool { description: String::new(), ..st.draft.clone() });
     let d = &mut st.draft;
     ui_kit::text_row(ui, tr("manufacture.tools.name"), &mut d.description, &hint);
-    ui_kit::row(ui, tr("manufacture.tools.number"), |ui| ui_kit::number_field(ui, &mut d.number, 1..=solidcraft_cam::MAX_TOOL_NUMBER, 1.0, ""));
+    ui_kit::row(ui, tr("manufacture.tools.number"), |ui| ui_kit::number_field(ui, &mut d.number, 1..=solidcraft_engine::doc::cam::MAX_TOOL_NUMBER, 1.0, ""));
     let mut kind = KINDS.iter().position(|k| *k == d.kind).unwrap_or(0);
     let kinds: Vec<&str> = KINDS.iter().map(|k| kind_label(*k)).collect();
     if ui_kit::choice_row(ui, tr("manufacture.tools.kind"), "mfg_tool_kind_choice", &mut kind, &kinds).changed() {
@@ -918,7 +918,7 @@ fn tab_holder(ui: &mut egui::Ui, d: &mut Tool) {
     }
     opt_len_row(ui, tr("manufacture.tools.stick_out"), &mut d.stick_out);
     ui_kit::text(ui, tr("manufacture.tools.stick_out_note"), ui_kit::Text::Hint("mfg_tool_stick_out_note"));
-    if let Some(h) = d.holder.as_deref().and_then(solidcraft_cam::holder) {
+    if let Some(h) = d.holder.as_deref().and_then(solidcraft_engine::doc::cam::holder) {
         for (k, (lower, upper, height)) in h.segments.iter().enumerate() {
             let label = solidcraft_ui_text::format("manufacture.tools.segment", &[("index", &(k + 1).to_string())]);
             ui_kit::value_row(ui, &label, &format!("Ø{} → Ø{} · h {}", n(*lower), n(*upper), mm(*height)));
@@ -946,8 +946,8 @@ fn tab_cutting(ui: &mut egui::Ui, st: &mut EditToolState) {
     let labels: Vec<&str> = names.iter().map(String::as_str).collect();
     ui.horizontal(|ui| {
         ui_kit::dropdown(ui, "mfg_tool_preset_choice", &mut st.preset, &labels);
-        if ui_kit::button(ui, tr("manufacture.tools.add_preset"), ui_kit::Button::Enabled(count < solidcraft_cam::MAX_PRESETS)).clicked()
-            && count < solidcraft_cam::MAX_PRESETS
+        if ui_kit::button(ui, tr("manufacture.tools.add_preset"), ui_kit::Button::Enabled(count < solidcraft_engine::doc::cam::MAX_PRESETS)).clicked()
+            && count < solidcraft_engine::doc::cam::MAX_PRESETS
         {
             let mut p = st.draft.presets.get(st.preset).cloned().unwrap_or_default();
             p.name = solidcraft_ui_text::format("manufacture.tools.preset_n", &[("index", &(count + 1).to_string())]);
@@ -1054,7 +1054,7 @@ fn profile(ui: &mut egui::Ui, tool: &Tool, height: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, f32::from(t.control_radius), t.control_fill);
-    let holder = tool.holder.as_deref().and_then(solidcraft_cam::holder);
+    let holder = tool.holder.as_deref().and_then(solidcraft_engine::doc::cam::holder);
     let d = tool.diameter.max(0.01);
     let shank = tool.shaft_diameter.unwrap_or(d).max(0.01);
     let flutes = tool.flute_length.max(0.01);
