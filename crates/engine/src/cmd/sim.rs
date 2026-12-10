@@ -51,24 +51,28 @@ const NO_SIM: &str = "no simulation: run sim.setup first";
 
 pub static COMMANDS: &[CommandSpec] = &[
     CommandSpec::new("sim.setup", "Set Up Simulation", crate::checked!("sim.setup", setup))
+        .icon("settings")
         .contract(&SETUP)
         .output(output_schema_for::<SetupReply>)
         .noundo()
         .doc_only()
         .params("stock: {box: {min: [x,y,z], max: [x,y,z]}}, mm in the workpiece frame; tools: [{id, diameter, flute_length, shape?: flat|ball|bull|cone|taper|profile, plus the fields that shape needs}], mm; gcode: text for a generic 3-axis machine; initial_tool?: the tool the moves before the first M6 cut with; resolution?: ray spacing h in mm (default: the finest of 0.05 to 20 mm whose stock fits half of memory_mb); memory_mb?: cap from 1 to 1024 (default 512); rapid_mm_min?: rapid feed in mm/min, above 0 (default 5000), used for rapids and for moves with no feed; sections?: [{name, line}], the operations in order with the 1-based G-code line each starts at (at most 10000; sim.status reports where each runs). Parses the G-code, builds the stock uncut and resets the cursor and the playhead to 0, replacing any earlier simulation. Each move takes its path length over its feed; an arc takes its own arc length. A move with no tool, or a tool not listed, is a diagnostic. Replies moves, bounds, h, memory_estimate {bytes, budget}, diag_count and diagnostics [{line, col, severity, msg}] (the first 200). Bad or too large input is refused and nothing changes. Nothing is cut yet: see sim.run."),
     CommandSpec::new("sim.run", "Run Simulation", crate::checked!("sim.run", run))
+        .icon("camera")
         .contract(&RUN)
         .output(output_schema_for::<RunReply>)
         .noundo()
         .doc_only()
         .params("to?: move index, or \"end\" (default); past the last move is an error. time?: playhead in seconds of machine time, from 0, clamped to the program's total_time; cuts the whole moves that end by then and the steps of the move in progress that are done by then. to and time together are an error. budget_s?: wall-clock seconds; the run stops after the first step past it, with reached false, and always cuts at least one step. Cuts forward, or goes back from the nearest checkpoint and cuts forward again. Replies at (moves completed), total, reached (the to or time was reached), done (at is total), removed_volume (mm^3), revision (changes when the stock is rebuilt from the setup), partial ({step, steps} of the move in progress), time (the playhead: the time asked for when reached, else where the cut got to) and total_time (s). Errors without sim.setup, and forward once a step has failed (see sim.status)."),
     CommandSpec::new("sim.status", "Simulation Status", crate::checked!("sim.status", status))
+        .icon("list")
         .contract(&STATUS)
         .output(output_schema_for::<StatusReply>)
         .noundo()
         .doc_only()
         .params("offset?: first diagnostic to list (default 0); limit?: most to list (default 100, at most 1000). Read only. Replies cursor, total, stock_volume, remaining_volume, removed_volume (mm^3), memory {bytes, budget}, diag_count, error (why the run stopped, or null), revision, partial, time and total_time (the playhead and the program's machine time, s), computed_time (s: the playhead, or later when a checkpoint exists ahead of it), sections ([{name, first_move, start_time, end_time}], one per operation, or one \"Program\" section when sim.setup gave none), tool ({id, tip: [x,y,z], axis: [x,y,z]}: the tool at the playhead, its tip along the move it is on, or null without moves or when that move has no tool) and the page of diagnostics. Errors without sim.setup."),
     CommandSpec::new("sim.clear", "Clear Simulation", crate::checked!("sim.clear", clear))
+        .icon("delete")
         .contract(&CLEAR)
         .output(output_schema_for::<ClearReply>)
         .noundo()
