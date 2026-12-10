@@ -91,6 +91,20 @@ fn a_blocking_finding_holds_the_post() {
         cut: cut(),
     };
     assert!(post("linuxcnc", "Setup1", 1, &[section]).is_err_and(|e| e.contains("cannot be posted")));
+    path.blocking.clear();
+    for rpm in [-6000.0, f64::NAN, 0.0] {
+        let section = Section {
+            name: "Outside",
+            tool_number: 1,
+            tool_diameter: 6.0,
+            tool_kind: "flat end mill",
+            spindle_rpm: rpm,
+            coolant: false,
+            path: &path,
+            cut: cut(),
+        };
+        assert!(post("linuxcnc", "Setup1", 1, &[section]).is_err_and(|e| e.contains("spindle speed")), "{rpm}");
+    }
 }
 
 #[test]

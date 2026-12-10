@@ -964,4 +964,19 @@ mod tests {
     fn empty_settings_skip_serialize() {
         assert!(CamSettings::default().is_empty());
     }
+
+    /// A design saved before the CamCraft engine: its tool and its whole post dialect open, the
+    /// post is used by name, and the dialect's fields are written back as they were.
+    #[test]
+    fn an_older_designs_tool_and_post_dialect_round_trip() {
+        let saved = serde_json::json!({
+            "tools": [{"number": 1, "kind": "flat_endmill", "diameter": 6.0, "flute_length": 20.0, "feed": 600.0, "plunge_feed": 200.0, "stepdown": 3.0}],
+            "posts": [{"name": "Mill", "header": ["%", "O1000"], "decimals": 3, "line_numbers": true, "comments": "parens"}]
+        });
+        let cam: CamSettings = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!((cam.tools[0].number, cam.tools[0].diameter), (1, 6.0));
+        assert_eq!(cam.post("Mill").map(|p| p.kept.len()), Some(4));
+        let again = serde_json::to_value(&cam).unwrap();
+        assert_eq!(again["posts"], saved["posts"]);
+    }
 }

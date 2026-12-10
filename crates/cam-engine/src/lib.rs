@@ -383,6 +383,9 @@ pub fn post(post_name: &str, setup_name: &str, work_offset: u8, sections: &[Sect
     if sections.is_empty() {
         return Err("there is nothing to post".into());
     }
+    if let Some(s) = sections.iter().find(|s| !(s.spindle_rpm.is_finite() && s.spindle_rpm > 0.0 && s.spindle_rpm <= 200_000.0)) {
+        return Err(format!("`{}`: the spindle speed must be above 0 and at most 200000 rpm", plain(s.name)));
+    }
     if let Some(s) = sections.iter().find(|s| !s.path.blocking.is_empty()) {
         return Err(format!("`{}` cannot be posted: {}", plain(s.name), s.path.blocking.join("; ")));
     }
