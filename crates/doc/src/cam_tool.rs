@@ -237,7 +237,8 @@ pub fn base_tools() -> Vec<Tool> {
             t.tip_angle = drill.then_some(118.0);
             t.holder = Some(if d <= 10.0 { "er16-sk40" } else { "er25-sk40" }.into());
             let rpm = if drill { (25_000.0 / d).round() } else { (48_000.0 / d).clamp(2_000.0, 24_000.0).round() };
-            t.presets = vec![CuttingPreset { spindle_rpm: rpm, feed: (rpm * 0.1).round(), plunge_feed: (rpm * 0.05).round(), ..CuttingPreset::default() }];
+            t.presets =
+                vec![CuttingPreset { spindle_rpm: rpm, feed: (rpm * 0.1).round(), plunge_feed: (rpm * 0.05).round(), ..CuttingPreset::default() }];
             t
         })
         .collect()
@@ -323,7 +324,8 @@ impl Tool {
         if [self.spindle_rpm, self.feed, self.plunge_feed, self.stepdown, self.stepover].iter().flatten().any(|v| !(*v > 0.0) || !(*v <= 1.0e6)) {
             return invalid("a tool's spindle speed, feeds, stepdown and stepover must be above 0");
         }
-        if [self.shoulder_length, self.overall_length, self.stick_out, self.shaft_diameter].iter().flatten().any(|v| !(*v > 0.0) || !(*v <= 10_000.0)) {
+        if [self.shoulder_length, self.overall_length, self.stick_out, self.shaft_diameter].iter().flatten().any(|v| !(*v > 0.0) || !(*v <= 10_000.0))
+        {
             return invalid("a tool's lengths and shank diameter must be above 0 and at most 10000 mm");
         }
         if self.tip_angle.is_some_and(|a| !(a > 0.0) || !(a <= 180.0)) {
@@ -340,7 +342,9 @@ impl Tool {
         }
         for p in &self.presets {
             let optional = [p.ramp_spindle_rpm, p.lead_in_feed, p.lead_out_feed, p.transition_feed, p.ramp_feed];
-            if p.name.chars().count() > 120 || [p.spindle_rpm, p.feed, p.plunge_feed].into_iter().chain(optional.into_iter().flatten()).any(|v| !(v > 0.0) || !(v <= 1.0e6)) {
+            if p.name.chars().count() > 120
+                || [p.spindle_rpm, p.feed, p.plunge_feed].into_iter().chain(optional.into_iter().flatten()).any(|v| !(v > 0.0) || !(v <= 1.0e6))
+            {
                 return invalid("a cutting preset has a name of at most 120 characters and speeds and feeds above 0");
             }
         }

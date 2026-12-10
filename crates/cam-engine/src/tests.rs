@@ -16,11 +16,7 @@ fn mill() -> ToolShape {
 
 /// Top 0, through to −10 in 5 mm steps.
 fn cut() -> Cut {
-    Cut {
-        heights: Heights { clearance: 15.0, retract: 5.0, top: 0.0, bottom: -10.0 },
-        feeds: Feeds { cut: 600.0, plunge: 200.0 },
-        stepdown: 5.0,
-    }
+    Cut { heights: Heights { clearance: 15.0, retract: 5.0, top: 0.0, bottom: -10.0 }, feeds: Feeds { cut: 600.0, plunge: 200.0 }, stepdown: 5.0 }
 }
 
 /// The bounds of the cutting points: [xmin, xmax, ymin, ymax, zmin].
@@ -84,7 +80,16 @@ fn a_blocking_finding_holds_the_post() {
     let mut path = contour(&plate(), &mill(), &p, &cut()).expect("contour");
     assert!(path.blocking.is_empty(), "{:?}", path.blocking);
     path.blocking.push("a gouge".into());
-    let section = Section { name: "Outside", tool_number: 1, tool_diameter: 6.0, tool_kind: "flat end mill", spindle_rpm: 8000.0, coolant: false, path: &path, cut: cut() };
+    let section = Section {
+        name: "Outside",
+        tool_number: 1,
+        tool_diameter: 6.0,
+        tool_kind: "flat end mill",
+        spindle_rpm: 8000.0,
+        coolant: false,
+        path: &path,
+        cut: cut(),
+    };
     assert!(post("linuxcnc", "Setup1", 1, &[section]).is_err_and(|e| e.contains("cannot be posted")));
 }
 
@@ -92,7 +97,16 @@ fn a_blocking_finding_holds_the_post() {
 fn every_post_reads_back_in_the_simulator_with_one_section_per_operation() {
     let p = ContourParams { side: Side::Outside, climb: true, stock_to_leave: 0.0, tolerance: 0.01 };
     let path = contour(&plate(), &mill(), &p, &cut()).expect("contour");
-    let section = |name| Section { name, tool_number: 1, tool_diameter: 6.0, tool_kind: "flat end mill", spindle_rpm: 8000.0, coolant: true, path: &path, cut: cut() };
+    let section = |name| Section {
+        name,
+        tool_number: 1,
+        tool_diameter: 6.0,
+        tool_kind: "flat end mill",
+        spindle_rpm: 8000.0,
+        coolant: true,
+        path: &path,
+        cut: cut(),
+    };
     for post_name in POSTS {
         let posted = post(post_name, "Setup1", 1, &[section("Outside"), section("Again")]).unwrap_or_else(|e| panic!("{post_name}: {e}"));
         let program = parse(&posted.text, &CodeTable::default());
@@ -111,7 +125,16 @@ fn a_name_cannot_write_code_into_the_program() {
     let p = ContourParams { side: Side::Outside, climb: true, stock_to_leave: 0.0, tolerance: 0.01 };
     let path = contour(&plate(), &mill(), &p, &cut()).expect("contour");
     let evil = "Op)\nG0 Z-50\n(";
-    let s = Section { name: evil, tool_number: 1, tool_diameter: 6.0, tool_kind: "flat end mill", spindle_rpm: 8000.0, coolant: false, path: &path, cut: cut() };
+    let s = Section {
+        name: evil,
+        tool_number: 1,
+        tool_diameter: 6.0,
+        tool_kind: "flat end mill",
+        spindle_rpm: 8000.0,
+        coolant: false,
+        path: &path,
+        cut: cut(),
+    };
     let posted = post("linuxcnc", "Set;up%", 1, &[s]).expect("post");
     assert!(!posted.text.lines().any(|l| l.trim() == "G0 Z-50"), "{}", posted.text);
     assert!(posted.text.contains("(Op__G0 Z-50__: T1 D6)"), "{}", posted.text);

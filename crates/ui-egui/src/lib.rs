@@ -308,13 +308,13 @@ mod file_load_ui_tests;
 #[cfg(test)]
 mod fillet_spline_handle_tests;
 pub(crate) mod import_report;
-mod module_host;
-mod modules;
 pub mod manufacture_operation;
 pub mod manufacture_setup;
 pub mod manufacture_toolpaths;
 pub mod manufacture_tools;
 pub mod manufacture_workspace;
+mod module_host;
+mod modules;
 pub mod mouse_gesture;
 use solidcraft_ui_kit::nav_bar;
 pub(crate) mod navigation;

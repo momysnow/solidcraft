@@ -2835,7 +2835,8 @@ fn setup_rows(app: &mut SolveApp, rows: &mut Rows<'_>, depth: usize) {
     }
     let key = "cam_setups";
     let open = is_open(app, key, true);
-    let r = node_row(rows, Spec { key, ..Default::default() }, Row { depth, fold: Some(open), icon: "settings", label: "Setups", ..Default::default() });
+    let r =
+        node_row(rows, Spec { key, ..Default::default() }, Row { depth, fold: Some(open), icon: "settings", label: "Setups", ..Default::default() });
     if r.fold || r.clicked {
         toggle(app, key, true);
     }

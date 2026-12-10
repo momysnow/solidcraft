@@ -5,8 +5,8 @@
 use super::CommandSpec;
 use crate::params::{bad, str_};
 use crate::{Result, Session};
-use serde_json::{Value, json};
 use cad_values::Vec3;
+use serde_json::{Value, json};
 use solidcraft_doc::cam::ToolKind;
 #[allow(unused_imports)]
 use solidcraft_geom::prelude::*;

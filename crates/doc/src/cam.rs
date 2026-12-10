@@ -5,9 +5,9 @@
 //! copied polygon, so toolpaths follow the design. Depths, feeds and stepdowns are [`Expr`]
 //! values, mapped onto the toolpath engine (`solidcraft-cam-engine`) only at post time.
 
-use serde::{Deserialize, Serialize};
-use cad_values::{Loop2, Region2, Vec2, Vec3};
 pub use crate::cam_tool::*;
+use cad_values::{Loop2, Region2, Vec2, Vec3};
+use serde::{Deserialize, Serialize};
 use solidcraft_geom::prelude::*;
 
 use crate::{DocError, Expr, ProfileSel, Result};

@@ -130,8 +130,13 @@ impl Default for ToolLibraryState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Target {
     /// A design tool; `was` is its number before editing (`None`: a new one).
-    Design { was: Option<u32> },
-    Mine { library: usize, index: Option<usize> },
+    Design {
+        was: Option<u32>,
+    },
+    Mine {
+        library: usize,
+        index: Option<usize>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -430,7 +435,11 @@ fn center_column(
     let t = Tokens::get();
     let has = shown.is_some();
     if let Some(n) = st.assign_to {
-        ui_kit::text(ui, &solidcraft_ui_text::format("manufacture.tools.assign_hint", &[("number", &n.to_string())]), ui_kit::Text::Note("mfg_assign"));
+        ui_kit::text(
+            ui,
+            &solidcraft_ui_text::format("manufacture.tools.assign_hint", &[("number", &n.to_string())]),
+            ui_kit::Text::Note("mfg_assign"),
+        );
     }
     ui.horizontal(|ui| {
         if st.view == View::Design {
@@ -715,8 +724,8 @@ fn show_pending(app: &mut SolveApp, ui: &mut egui::Ui, st: &mut ToolLibraryState
                 return;
             };
             let message = solidcraft_ui_text::format("manufacture.tools.delete_tool_question", &[("name", &tool_name(&tool))]);
-            let (closed, action) = ui_kit::Confirm::new(egui::Id::unique("mfg_tools_delete"), "delete", tr("manufacture.tools.delete_tool"))
-                .show(&ctx, true, |ui| {
+            let (closed, action) =
+                ui_kit::Confirm::new(egui::Id::unique("mfg_tools_delete"), "delete", tr("manufacture.tools.delete_tool")).show(&ctx, true, |ui| {
                     ui_kit::text(ui, &message, ui_kit::Text::Note("mfg_tools_delete_msg"));
                 });
             if action == ui_kit::Action::Ok {
@@ -741,7 +750,8 @@ fn show_pending(app: &mut SolveApp, ui: &mut egui::Ui, st: &mut ToolLibraryState
             }
         }
         Pending::DeleteLibrary(i) => {
-            let message = solidcraft_ui_text::format("manufacture.tools.delete_library_question", &[("name", &app.manufacture_workspace.my_tools.name(i))]);
+            let message =
+                solidcraft_ui_text::format("manufacture.tools.delete_library_question", &[("name", &app.manufacture_workspace.my_tools.name(i))]);
             let (closed, action) = ui_kit::Confirm::new(egui::Id::unique("mfg_tools_delete_lib"), "delete", tr("manufacture.tools.delete_library"))
                 .show(&ctx, true, |ui| {
                     ui_kit::text(ui, &message, ui_kit::Text::Note("mfg_tools_delete_lib_msg"));
@@ -804,7 +814,8 @@ fn show_edit_tool(app: &mut SolveApp, ui: &mut egui::Ui) {
     let Some(mut st) = app.manufacture_workspace.edit_tool_dialog.clone() else {
         return;
     };
-    let libraries: Vec<String> = (0..app.manufacture_workspace.my_tools.libraries.len()).map(|i| app.manufacture_workspace.my_tools.name(i)).collect();
+    let libraries: Vec<String> =
+        (0..app.manufacture_workspace.my_tools.libraries.len()).map(|i| app.manufacture_workspace.my_tools.name(i)).collect();
     let title = match &st.target {
         Target::Design { was: Some(n) } => solidcraft_ui_text::format("manufacture.tools.edit_design_tool", &[("number", &n.to_string())]),
         Target::Mine { index: Some(_), .. } => tr("manufacture.tools.edit_tool").to_string(),
@@ -834,7 +845,13 @@ fn show_edit_tool(app: &mut SolveApp, ui: &mut egui::Ui) {
                 ui.vertical(|ui| {
                     ui.set_width(preview);
                     profile(ui, &st.draft, t.form_card_width * 0.9);
-                    let line = format!("{} · Ø{} · {} {}", kind_label(st.draft.kind), n(st.draft.diameter), tr("manufacture.tools.stick_out"), mm(st.draft.stick_out.unwrap_or(0.0)));
+                    let line = format!(
+                        "{} · Ø{} · {} {}",
+                        kind_label(st.draft.kind),
+                        n(st.draft.diameter),
+                        tr("manufacture.tools.stick_out"),
+                        mm(st.draft.stick_out.unwrap_or(0.0))
+                    );
                     ui_kit::text(ui, &line, ui_kit::Text::Hint("mfg_edit_tool_line"));
                 });
             });
@@ -874,7 +891,9 @@ fn tab_tool(ui: &mut egui::Ui, st: &mut EditToolState, libraries: &[String]) {
     let hint = tool_name(&Tool { description: String::new(), ..st.draft.clone() });
     let d = &mut st.draft;
     ui_kit::text_row(ui, tr("manufacture.tools.name"), &mut d.description, &hint);
-    ui_kit::row(ui, tr("manufacture.tools.number"), |ui| ui_kit::number_field(ui, &mut d.number, 1..=solidcraft_engine::doc::cam::MAX_TOOL_NUMBER, 1.0, ""));
+    ui_kit::row(ui, tr("manufacture.tools.number"), |ui| {
+        ui_kit::number_field(ui, &mut d.number, 1..=solidcraft_engine::doc::cam::MAX_TOOL_NUMBER, 1.0, "")
+    });
     let mut kind = KINDS.iter().position(|k| *k == d.kind).unwrap_or(0);
     let kinds: Vec<&str> = KINDS.iter().map(|k| kind_label(*k)).collect();
     if ui_kit::choice_row(ui, tr("manufacture.tools.kind"), "mfg_tool_kind_choice", &mut kind, &kinds).changed() {
@@ -1107,9 +1126,14 @@ fn profile(ui: &mut egui::Ui, tool: &Tool, height: f32) {
         }
     }
     let ruler = format!("{} {}", tr("manufacture.tools.stick_out"), mm(stick));
-    painter.text(rect.left_top() + egui::vec2(t.space_6, t.space_6), egui::Align2::LEFT_TOP, ruler, egui::FontId::proportional(t.font_small), t.form_dim);
+    painter.text(
+        rect.left_top() + egui::vec2(t.space_6, t.space_6),
+        egui::Align2::LEFT_TOP,
+        ruler,
+        egui::FontId::proportional(t.font_small),
+        t.form_dim,
+    );
 }
-
 
 // ── MANAGE stubs ──────────────────────────────────────────────────────────────
 
@@ -1161,11 +1185,9 @@ pub struct ManageStubState {
     pub kind: ManageStubKind,
 }
 
-
 pub fn open_manage_stub(app: &mut SolveApp, kind: ManageStubKind) {
     app.manufacture_workspace.manage_stub_dialog = Some(ManageStubState { kind });
 }
-
 
 fn show_manage_stub(app: &mut SolveApp, ui: &mut egui::Ui) {
     let Some(st) = app.manufacture_workspace.manage_stub_dialog.clone() else {

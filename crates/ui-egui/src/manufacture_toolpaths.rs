@@ -11,8 +11,8 @@
 use std::sync::{Arc, Mutex, Weak, mpsc::Receiver, mpsc::TryRecvError};
 use std::time::Duration;
 
-use serde_json::{Value, json};
 use cad_values::Vec3;
+use serde_json::{Value, json};
 use solidcraft_engine::Session;
 use solidcraft_engine::doc::Document;
 use solidcraft_theme::Tokens;

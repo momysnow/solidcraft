@@ -4,6 +4,7 @@
 //! CamCraft's verification findings and posted machine code.
 #![forbid(unsafe_code)]
 
+use cad_values::{Region2, Seg2, Vec2};
 use camcraft_motion::cl::{MoveKind, Toolpath as ClPath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -13,7 +14,6 @@ use camcraft_motion::machining2d::{self as m2d, CornerRelief, Lead, PocketStrate
 use camcraft_motion::path_picks::PathPicks;
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, verify};
 use camcraft_post::post::{self as cpost, CoolantMode, Dump, cnc};
-use cad_values::{Region2, Seg2, Vec2};
 
 pub type Result<T> = std::result::Result<T, String>;
 

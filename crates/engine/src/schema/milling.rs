@@ -36,8 +36,9 @@ pub struct PostResult {
     pub work_offset: u8,
     /// Distance at feed over every operation (mm).
     pub cut_length: f64,
-    /// The verifier's findings on each toolpath and the post script's
-    /// warnings, as sentences. They do not stop the code being written.
+    /// The verifier's advisory findings on each toolpath and the post
+    /// script's warnings, as sentences. A finding that holds the post (a
+    /// gouge, a rapid through stock) is an error instead.
     pub warnings: Vec<String>,
 }
 

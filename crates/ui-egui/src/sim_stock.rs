@@ -15,8 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc::Receiver, mpsc::TryRecvError};
 use std::time::Duration;
 
-use serde_json::json;
 use cad_values::Vec3;
+use serde_json::json;
 use solidcraft_engine::geom::{Mesh, prelude::*};
 use solidcraft_machining::dexel::Stock;
 use solidcraft_machining::mesh;

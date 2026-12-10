@@ -64,8 +64,6 @@ pub mod board_import;
 pub mod bom;
 pub mod browser;
 pub mod cam;
-/// Contracts of the milling commands (`cmd/cam.rs`).
-pub mod milling;
 pub mod canvas;
 pub mod cell_grid;
 pub mod clearance;
@@ -139,6 +137,8 @@ pub mod material_properties;
 pub mod materials;
 pub mod mesh;
 pub mod metadata;
+/// Contracts of the milling commands (`cmd/cam.rs`).
+pub mod milling;
 pub mod motion;
 pub mod motion_analysis;
 pub mod motion_animation;

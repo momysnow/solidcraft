@@ -3,14 +3,13 @@
 //! Geometry is a sketch profile or planar face (or explicit polylines); depths and feeds are
 //! expressions evaluated when posting.
 
-use serde_json::{Value, json};
 use cad_values::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
+use serde_json::{Value, json};
 use solidcraft_cam_engine::{ContourParams, Cut, Feeds, Heights, POSTS, PocketParams, Section, Side, ToolShape, Toolpath, adaptive, contour, pocket};
 use solidcraft_doc::cam::{
     CamAdaptiveParams, CamContourParams, CamCut, CamFaceRef, CamGeometry, CamOperation, CamPocketParams, CamSettings, CamSetup, CamSide, MAX_OPS,
-    MAX_PRESETS, Tool, ToolKind,
-    MAX_SETUPS, MAX_TOOLS, PolygonRegion, StockBox, WcsOriginMode, default_adaptive_params, default_contour_params, default_cut,
-    default_pocket_params,
+    MAX_PRESETS, MAX_SETUPS, MAX_TOOLS, PolygonRegion, StockBox, Tool, ToolKind, WcsOriginMode, default_adaptive_params, default_contour_params,
+    default_cut, default_pocket_params,
 };
 use solidcraft_doc::expr::Kind;
 use solidcraft_doc::project::resolve_face_indices;
@@ -125,7 +124,9 @@ fn tool_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     tool.shoulder_length = num(p, "shoulder_length");
     tool.overall_length = num(p, "overall_length");
     tool.tip_angle = num(p, "tip_angle");
-    for (key, field, max) in [("vendor", &mut tool.vendor, 120), ("product_id", &mut tool.product_id, 120), ("product_url", &mut tool.product_url, 512)] {
+    for (key, field, max) in
+        [("vendor", &mut tool.vendor, 120), ("product_id", &mut tool.product_id, 120), ("product_url", &mut tool.product_url, 512)]
+    {
         if let Some(v) = str_(p, key) {
             *field = v.chars().take(max).collect();
         }
@@ -611,11 +612,7 @@ fn post_cmd(s: &mut Session, p: &Value) -> Result<Value> {
 /// A post saved on the design is chosen by its name; the engine posts with the built-in script of that name.
 fn resolve_post(cam: &CamSettings, name: &str) -> std::result::Result<String, String> {
     let name = cam.post(name).map_or(name, |p| p.name.as_str());
-    if solidcraft_cam_engine::is_post(name) {
-        Ok(name.to_string())
-    } else {
-        Err(format!("unknown post `{name}` (built-in: {})", POSTS.join(", ")))
-    }
+    if solidcraft_cam_engine::is_post(name) { Ok(name.to_string()) } else { Err(format!("unknown post `{name}` (built-in: {})", POSTS.join(", "))) }
 }
 
 pub(super) struct WorkFrame {
@@ -832,7 +829,8 @@ fn resolve_geometry(s: &Session, setup: &CamSetup, source: &CamGeometry) -> std:
                 let (index, ..) = solidcraft_doc::naming::face_on_body(body, &face.name, face.at_vec())
                     .ok_or_else(|| format!("its face on `{}` is gone", face.body))?;
                 let plane = body.body.planar_face(index).ok_or("a picked face is not planar")?;
-                let resolved = resolve_face_indices(&state, &plane, LinkKind::Project, &face.body, &[index], &Default::default(), None, false).map_err(|e| e.to_string())?;
+                let resolved = resolve_face_indices(&state, &plane, LinkKind::Project, &face.body, &[index], &Default::default(), None, false)
+                    .map_err(|e| e.to_string())?;
                 let region = outline(&resolved.geom)?;
                 regions.extend(to_setup(&plane, &frame, &[region])?);
             }

@@ -3,11 +3,11 @@
 //! Recut of #1782 onto `cam.setup`. Bodies, yellow work box, clickable WCS origin on the box.
 
 use serde_json::json;
-use solidcraft_engine::geom::prelude::*;
 use solidcraft_engine::doc::cam::{
     BoxAxisRef, BoxPoint, CamSetup, CamStock, SetupOperationType, StockHowMade, StockOffsetMode, WcsOrientationMode, WcsOriginMode,
     WorkCoordinateSystem,
 };
+use solidcraft_engine::geom::prelude::*;
 
 use crate::ui_kit::{self, Button};
 use crate::{SolveApp, viewport};
