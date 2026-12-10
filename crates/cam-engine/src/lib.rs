@@ -364,10 +364,10 @@ pub const POSTS: &[&str] = &["linuxcnc", "grbl", "fanuc", "haas"];
 
 fn script(name: &str) -> Option<(&'static str, &'static str, &'static str)> {
     Some(match name.trim().to_ascii_lowercase().as_str() {
-        "linuxcnc" | "rs274" => ("linuxcnc", include_str!("../../../vendor/camcraft/assets/posts/linuxcnc.cps"), "ngc"),
-        "grbl" => ("grbl", include_str!("../../../vendor/camcraft/assets/posts/grbl.cps"), "nc"),
-        "fanuc" => ("fanuc", include_str!("../../../vendor/camcraft/assets/posts/fanuc.cps"), "nc"),
-        "haas" => ("haas", include_str!("../../../vendor/camcraft/assets/posts/haas.cps"), "nc"),
+        "linuxcnc" | "rs274" => ("linuxcnc", include_str!("../posts/linuxcnc.cps"), "ngc"),
+        "grbl" => ("grbl", include_str!("../posts/grbl.cps"), "nc"),
+        "fanuc" => ("fanuc", include_str!("../posts/fanuc.cps"), "nc"),
+        "haas" => ("haas", include_str!("../posts/haas.cps"), "nc"),
         _ => return None,
     })
 }
