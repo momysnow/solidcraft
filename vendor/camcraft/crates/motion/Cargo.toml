@@ -1,0 +1,22 @@
+[package]
+name = "camcraft-motion"
+description = "The generators: 2D pockets and profiles, 3D depths and islands, waterline and parallel finishing, drill cycles - model and tool in, CL out. No world, no entities. Clean-room implementation, public sources only."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# #163: library diagnostics are `tracing` events; the bin prints them on
+# stderr through `tracing-subscriber`, as the app binaries do.
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+camcraft-cl = { workspace = true }
+camcraft-geometry = { workspace = true }
+# #4055: the path kernel (record RECOMMENDED.md `## #4024`, "Dependency
+# decision"; the items: docs/decisions/4407-pathkernel-dependency-edges.md). The kernel never imports motion.
+camcraft-pathkernel = { workspace = true }
+camcraft-sim = { workspace = true }
+camcraft-tools = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

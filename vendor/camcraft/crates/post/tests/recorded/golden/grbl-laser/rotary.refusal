@@ -1,0 +1,3 @@
+; grbl-laser.cps refused rotary: 2 warning(s), the program is never released
+warning: operation Index: states 8000 rpm - a laser cutter turns no spindle, and its S word is the beam power
+warning: the Grbl laser post writes beam words (S as power, M3 / M4 as beam on) only a laser cutter reads - TILT-HEAD 5-AXIS is not declared a laser machine

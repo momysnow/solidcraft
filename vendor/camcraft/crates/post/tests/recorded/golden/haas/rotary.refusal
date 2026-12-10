@@ -1,0 +1,2 @@
+; haas.cps refused rotary: 1 warning(s), the program is never released
+warning: tilt A0. B30. C0. in operation Index - the A axis about X cannot reach it; TILT-HEAD 5-AXIS indexes A only

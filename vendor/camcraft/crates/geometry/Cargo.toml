@@ -1,0 +1,19 @@
+[package]
+name = "camcraft-geometry"
+description = "The geometry seam of the M4.1 crate split: 3D mesh types and operations plus the 2D plane library. No ECS, no schema, no app types. Clean-room implementation, public sources only."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# #163: library diagnostics are `tracing` events; the bin prints them on
+# stderr through `tracing-subscriber`, as the app binaries do.
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+thiserror = { workspace = true }
+clipper2-rust = { workspace = true }
+
+# SolidCraft patch: CamCraft's STEP/.sc import (its own solidcore kernel) is left out; SolidCraft
+# hands the engine meshes and regions. The modules that used it build their no-kernel variant.
+[features]
+import = []

@@ -1,0 +1,37 @@
+; HSMW-CL v2 scale=0.001mm moves=32
+START 0 0 10000
+Rapid 10388 485 10000
+Rapid 10388 485 2000
+Plunge 10388 485 -2000 F200000
+Feed 11000 0 -2000 F800000
+Arc -11000 0 -2000 F800000 I0 J0 S1
+Arc 11000 0 -2000 F800000 I0 J0 S1
+Feed 8000 0 -2000 F800000
+Arc -8000 0 -2000 F800000 I0 J0 S1
+Arc 8000 0 -2000 F800000 I0 J0 S1
+Feed 5000 0 -2000 F800000
+Arc -5000 0 -2000 F800000 I0 J0 S1
+Arc 5000 0 -2000 F800000 I0 J0 S1
+Feed 2000 0 -2000 F800000
+Arc -2000 0 -2000 F800000 I0 J0 S1
+Arc 2000 0 -2000 F800000 I0 J0 S1
+Rapid 2000 0 10000
+Rapid 10388 485 10000
+Rapid 10388 485 0
+Plunge 10388 485 -4000 F200000
+Feed 11000 0 -4000 F800000
+Arc -11000 0 -4000 F800000 I0 J0 S1
+Arc 11000 0 -4000 F800000 I0 J0 S1
+Feed 8000 0 -4000 F800000
+Arc -8000 0 -4000 F800000 I0 J0 S1
+Arc 8000 0 -4000 F800000 I0 J0 S1
+Feed 5000 0 -4000 F800000
+Arc -5000 0 -4000 F800000 I0 J0 S1
+Arc 5000 0 -4000 F800000 I0 J0 S1
+Feed 2000 0 -4000 F800000
+Arc -2000 0 -4000 F800000 I0 J0 S1
+Arc 2000 0 -4000 F800000 I0 J0 S1
+Rapid 2000 0 10000
+; note: entry: the selected entry did not fit at one or more levels; each axial dive into the stock that stands in for it is named
+; note: entry: the arc's lead room is blocked - axial dive on the floor instead at (10.388, 0.485)
+; note: entry: the arc's lead room is blocked - axial dive on the floor instead at (10.388, 0.485)

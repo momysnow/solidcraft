@@ -1,0 +1,17 @@
+[package]
+name = "camcraft-cl"
+description = "The motion model: CLFile/Toolpath as the intermediate format, the micron lattice, the machine-code-neutral move record. Clean-room implementation, public sources only."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# #163: library diagnostics are `tracing` events; the bin prints them on
+# stderr through `tracing-subscriber`, as the app binaries do.
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+camcraft-geometry = { workspace = true }
+# #4500: the tilt chain's rotaries are read out of the machine mirror's
+# `kinematics.static.rotaries` JSON - the same read the post's script
+# grammar makes, so the shared solve sees the one machine.
+serde_json = { workspace = true }

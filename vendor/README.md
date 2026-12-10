@@ -302,3 +302,19 @@ SolidCraft changes:
 `[patch]`: `solidcraft-kernel` depends on it by path, only with the feature, and no build we ship
 turns that on. OCCT is downloaded and built into the module at build time and is never stored here;
 the licence terms are in `vendor/occt-capi/README.md`.
+
+## CamCraft libraries (Apache-2.0, CamCraft contributors)
+
+`vendor/camcraft` holds the library crates of CamCraft (https://github.com/qsmits/Camcraft, commit
+`6e94c33f2`): `cl`, `geometry`, `pathkernel`, `tools`, `motion`, `sim` and `post`. They are the
+toolpath engine of the Manufacture workspace, reached only through `crates/cam-engine`. They form
+their own Cargo workspace (`vendor/camcraft/Cargo.toml`) and SolidCraft depends on them by path.
+`assets/` keeps only the post scripts, machine files and tool catalogue the crates include, and
+`crates/app/tests/golden` the four preview programs `post` includes; `carvera.cps` is left out.
+
+One change from upstream: `camcraft-geometry` no longer depends on `camcraft-kernel` (CamCraft's
+STEP and `.sc` import over its own solidcore). Its import modules build the variant CamCraft
+already has for the browser: every `cfg(not(target_arch = "wasm32"))` in `geometry` and in the
+`mesh_body` tests of `tools` reads `cfg(feature = "import")`, and every `cfg(target_arch = "wasm32")`
+there reads `cfg(not(feature = "import"))`. The feature is empty and stays off: SolidCraft hands
+the engine regions and meshes, never files.

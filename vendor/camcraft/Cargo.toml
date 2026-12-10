@@ -1,0 +1,27 @@
+# CamCraft's library crates (qsmits/Camcraft, Apache-2.0), copied as the toolpath engine of
+# SolidCraft's Manufacture workspace. Its own workspace, so the crates keep their manifests;
+# SolidCraft depends on them by path. See README.md for the origin commit and the patch.
+[workspace]
+resolver = "3"
+members = ["crates/cl", "crates/geometry", "crates/pathkernel", "crates/tools", "crates/motion", "crates/sim", "crates/post"]
+
+[workspace.package]
+version = "0.30.0"
+edition = "2024"
+rust-version = "1.95"
+
+[workspace.dependencies]
+camcraft-geometry = { path = "crates/geometry" }
+camcraft-cl = { path = "crates/cl" }
+camcraft-tools = { path = "crates/tools" }
+camcraft-post = { path = "crates/post" }
+camcraft-sim = { path = "crates/sim" }
+camcraft-motion = { path = "crates/motion" }
+camcraft-pathkernel = { path = "crates/pathkernel" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi", "std", "tracing-log"] }
+boa_engine = "0.21.1"
+clipper2-rust = "=1.2.0"

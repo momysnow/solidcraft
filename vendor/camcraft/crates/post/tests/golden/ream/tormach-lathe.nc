@@ -1,0 +1,22 @@
+(synthetic program, posted for syntax conformance)
+(Tormach 15L Slant-PRO)
+G7 G18 G21 G90 G91.1 G40 G95
+G64 P0.001
+(OPERATION: Ream - G54)
+G54
+(T0303 REAMER 8H7 - D8)
+G30
+T0303
+G97 S400 M3
+M8
+G0 Z10
+G0 X0
+G0 X0 Z2
+G1 X0 Z-12 F0.375
+G1 X0 Z2 F0.375
+G0 X0 Z10
+M9
+M5
+G0 X30
+G30
+M30
