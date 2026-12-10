@@ -36,7 +36,10 @@ pub static COMMANDS: &[CommandSpec] = &[
     CommandSpec::new("cam.tool.define", "Define Tool", tool_cmd).icon("hole").params(
         "number (1…9999); kind?: flat_endmill|ball_endmill|drill (default flat_endmill); diameter (mm); flute_length (mm); \
          description?; flutes?; spindle_rpm?; feed?; plunge_feed?; stepdown?; stepover?; \
-         stick_out?; shaft_diameter?; material?: carbide|hss|cobalt|ceramic|diamond; holder_gauge?; holder_stiffness?",
+         stick_out?; shaft_diameter?; material?: carbide|hss|cobalt|ceramic|diamond; holder_gauge?; holder_stiffness?; \
+         shoulder_length?; overall_length?; tip_angle?: deg; vendor?; product_id?; product_url?; holder?: er16-sk40|er25-sk40|er32-sk40|shrink6-hsk63|shrink12-hsk63; \
+         presets?: [{name, spindle_rpm, ramp_spindle_rpm?, feed, lead_in_feed?, lead_out_feed?, transition_feed?, ramp_feed?, plunge_feed, \
+         coolant?: off|flood|mist|air|through_tool}] (the first one also sets spindle_rpm, feed and plunge_feed)",
     ),
     CommandSpec::new("cam.tool.remove", "Remove Tool", tool_remove).icon("delete").params("number"),
     CommandSpec::new("cam.setup", "CAM Setup", setup_cmd).icon("settings").params(
@@ -121,6 +124,28 @@ fn tool_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     }
     tool.holder_gauge = num(p, "holder_gauge").or(tool.holder_gauge);
     tool.holder_stiffness = num(p, "holder_stiffness").or(tool.holder_stiffness);
+    tool.shoulder_length = num(p, "shoulder_length");
+    tool.overall_length = num(p, "overall_length");
+    tool.tip_angle = num(p, "tip_angle");
+    for (key, field, max) in [("vendor", &mut tool.vendor, 120), ("product_id", &mut tool.product_id, 120), ("product_url", &mut tool.product_url, 512)] {
+        if let Some(v) = str_(p, key) {
+            *field = v.chars().take(max).collect();
+        }
+    }
+    tool.holder = str_(p, "holder").map(str::to_string);
+    if let Some(list) = p.get("presets") {
+        if list.as_array().is_some_and(|a| a.len() > solidcraft_cam::MAX_PRESETS) {
+            return Err(bad(cmd, format!("a tool has at most {} cutting presets", solidcraft_cam::MAX_PRESETS)));
+        }
+        let presets: Vec<solidcraft_cam::CuttingPreset> =
+            serde_json::from_value(list.clone()).map_err(|e| bad(cmd, format!("`presets`: {e}")))?;
+        if let Some(first) = presets.first() {
+            tool.spindle_rpm = Some(first.spindle_rpm);
+            tool.feed = Some(first.feed);
+            tool.plunge_feed = Some(first.plunge_feed);
+        }
+        tool.presets = presets;
+    }
     tool.validate().map_err(|e| bad(cmd, e.to_string()))?;
     let doc = s.doc_mut();
     if doc.cam.tools.len() >= MAX_TOOLS && !doc.cam.tools.iter().any(|t| t.number == number) {
@@ -797,7 +822,7 @@ fn resolve_geometry(s: &Session, setup: &CamSetup, source: &CamGeometry) -> std:
                 let (index, ..) = solidcraft_doc::naming::face_on_body(body, &face.name, face.at_vec())
                     .ok_or_else(|| format!("its face on `{}` is gone", face.body))?;
                 let plane = body.body.planar_face(index).ok_or("a picked face is not planar")?;
-                let resolved = resolve_face_indices(&state, &plane, LinkKind::Project, &face.body, &[index]).map_err(|e| e.to_string())?;
+                let resolved = resolve_face_indices(&state, &plane, LinkKind::Project, &face.body, &[index], &Default::default(), None, false).map_err(|e| e.to_string())?;
                 let region = outline(&resolved.geom)?;
                 regions.extend(to_setup(&plane, &frame, &[region])?);
             }

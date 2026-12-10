@@ -1611,6 +1611,7 @@ mod web {
             }
             let Some(prefs) = self.persisted_prefs(|| Ok(storage.get_string(&crate::prefs_key()))) else { return };
             storage.set_string(&crate::prefs_key(), prefs);
+            storage.set_string(&crate::channel::key(solidcraft_ui_egui::manufacture_tools::STORAGE_KEY), self.app.tool_libraries_for_storage());
             #[cfg(feature = "usage-stats")]
             storage.set_string(&crate::channel::key(solidcraft_ui_egui::usage_stats::STORAGE_KEY), self.app.usage_stats_for_storage());
         }
@@ -1802,6 +1803,10 @@ mod web {
                         if launch.persists() {
                             files::start(&files, crate::suppress_recovery_after_leave(&app.preferences));
                             give_up_autosave_on_leave(&window, files.clone());
+                        }
+                        if launch.persists() {
+                            let key = crate::channel::key(solidcraft_ui_egui::manufacture_tools::STORAGE_KEY);
+                            app.load_tool_libraries(cc.storage.and_then(|s| s.get_string(&key)).as_deref());
                         }
                         #[cfg(feature = "usage-stats")]
                         if launch.persists() {

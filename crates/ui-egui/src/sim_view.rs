@@ -146,7 +146,7 @@ fn index<T: PartialEq + Copy>(all: &[T], value: T) -> usize {
 
 /// A dropdown over `all`, labelled by the catalog keys in `keys`.
 fn pick<T: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, value: &mut T, all: &[T], keys: &[&str]) -> bool {
-    let labels: Vec<&str> = keys.iter().map(|k| tr(k)).collect();
+    let labels: Vec<&str> = keys.iter().map(|k| tr(*k)).collect();
     let mut at = index(all, *value);
     let changed = ui_kit::dropdown_picked(ui, id, &mut at, &labels);
     if let Some(v) = all.get(at) {

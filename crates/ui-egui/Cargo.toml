@@ -29,6 +29,8 @@ usage-stats = ["dep:getrandom", "solidcraft-engine/usage-stats"]
 mas = ["solidcraft-engine/mas"]
 
 [dependencies]
+# The CAM regions and the simulation read solidcore records (momysnow fork).
+solidcore-record = { workspace = true }
 # Security-scoped bookmarks of opened files and linked designs (Mac App Store build, #26091);
 # does nothing in any other build.
 solidcraft-bookmarks = { workspace = true }
@@ -47,6 +49,8 @@ solidcraft-kernel = { workspace = true }
 solidcraft-kernel-api = { workspace = true }
 solidcraft-engine = { workspace = true }
 solidcraft-engine-app = { workspace = true }
+# CAM tool types for the Tool Library window.
+solidcraft-cam = { workspace = true }
 solidcraft-feature-forms = { workspace = true }
 solidcraft-control = { workspace = true }
 solidcraft-control-egui = { workspace = true }

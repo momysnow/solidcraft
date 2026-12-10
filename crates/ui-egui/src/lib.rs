@@ -1940,6 +1940,16 @@ impl SolveApp {
         })
     }
 
+    /// Take in the tool libraries the host stored under `manufacture_tools::STORAGE_KEY`.
+    pub fn load_tool_libraries(&mut self, stored: Option<&str>) {
+        self.manufacture_workspace.my_tools = manufacture_tools::MyTools::from_stored(stored);
+    }
+
+    /// The tool libraries for the host to store under `manufacture_tools::STORAGE_KEY`.
+    pub fn tool_libraries_for_storage(&self) -> String {
+        self.manufacture_workspace.my_tools.to_stored()
+    }
+
     /// Take in the usage statistics the host stored under `usage_stats::STORAGE_KEY`.
     #[cfg(feature = "usage-stats")]
     pub fn load_usage_stats(&mut self, stored: Option<&str>) {

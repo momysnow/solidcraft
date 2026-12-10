@@ -2388,6 +2388,7 @@ fn component_rows_inner(
     let render = crate::render_workspace::active(app);
     if id == 0 && !render {
         if !searching {
+            setup_rows(app, rows, d);
             doc_settings(app, rows, d);
             named_view_rows(app, rows, d, acts);
             named_selection_rows(app, rows, d, acts);
@@ -2828,13 +2829,13 @@ fn doc_settings(app: &mut SolveApp, rows: &mut Rows<'_>, depth: usize) {
 }
 
 /// Setups live in the left browser when Manufacture is active (#1782).
-fn setup_rows(app: &mut SolveApp, ui: &mut egui::Ui, depth: usize) {
+fn setup_rows(app: &mut SolveApp, rows: &mut Rows<'_>, depth: usize) {
     if !crate::manufacture_workspace::active(app) {
         return;
     }
     let key = "cam_setups";
     let open = is_open(app, key, true);
-    let r = draw_row(ui, ui.scope_id().with(key), &Row { depth, fold: Some(open), icon: "settings", label: "Setups", ..Default::default() });
+    let r = node_row(rows, Spec { key, ..Default::default() }, Row { depth, fold: Some(open), icon: "settings", label: "Setups", ..Default::default() });
     if r.fold || r.clicked {
         toggle(app, key, true);
     }
@@ -2843,10 +2844,10 @@ fn setup_rows(app: &mut SolveApp, ui: &mut egui::Ui, depth: usize) {
     }
     let names: Vec<String> = app.session.doc.cam.setups.iter().map(|s| s.name.clone()).collect();
     if names.is_empty() {
-        draw_row(
-            ui,
-            ui.scope_id().with("cam_setups_empty"),
-            &Row { depth: depth + 1, icon: "settings", label: "No setups yet", dim: true, ..Default::default() },
+        node_row(
+            rows,
+            Spec { key: "cam_setups_empty", ..Default::default() },
+            Row { depth: depth + 1, icon: "settings", label: "No setups yet", dim: true, ..Default::default() },
         );
         return;
     }
@@ -2862,10 +2863,11 @@ fn setup_rows(app: &mut SolveApp, ui: &mut egui::Ui, depth: usize) {
             .unwrap_or_default();
         let fold_key = format!("cam_setup:{name}");
         let open = is_open(app, &fold_key, true);
-        let r = draw_row(
-            ui,
-            ui.scope_id().with(("cam_setup", &name)),
-            &Row {
+        let setup_key = format!("cam_setup_row:{name}");
+        let r = node_row(
+            rows,
+            Spec { key: &setup_key, ..Default::default() },
+            Row {
                 depth: depth + 1,
                 fold: (!ops.is_empty()).then_some(open),
                 icon: "settings",
@@ -2895,10 +2897,11 @@ fn setup_rows(app: &mut SolveApp, ui: &mut egui::Ui, depth: usize) {
             let picked = selected && app.manufacture_workspace.selected_op.as_deref() == Some(op.as_str());
             // An operation that did not build says why, on hover.
             let error = crate::manufacture_toolpaths::error_of(app, &name, &op);
-            let row = draw_row(
-                ui,
-                ui.scope_id().with(("cam_op", &name, &op)),
-                &Row { depth: depth + 2, icon, label: &op, name: true, selected: picked, tip: error.as_deref(), ..Default::default() },
+            let op_key = format!("cam_op:{name}/{op}");
+            let row = node_row(
+                rows,
+                Spec { key: &op_key, ..Default::default() },
+                Row { depth: depth + 2, icon, label: &op, name: true, selected: picked, tip: error.as_deref(), ..Default::default() },
             );
             // Named by setup and operation, so no feature or body name can clash with it.
             if let Some(rect) = row.rect {

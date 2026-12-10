@@ -1304,7 +1304,7 @@ impl<'a> Window<'a> {
 
     /// The most height, in points, the body may take: for a card that must stop above something that
     /// stays on screen, such as a bar along the bottom of the window.
-    pub(crate) fn max_body(mut self, height: f32) -> Self {
+    pub fn max_body(mut self, height: f32) -> Self {
         if height.is_finite() {
             self.max_body = Some(height.max(0.0));
         }

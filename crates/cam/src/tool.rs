@@ -106,10 +106,136 @@ pub struct Tool {
     /// Holder stiffness at the gauge face (N/µm). Omitted until measured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holder_stiffness: Option<f64>,
+    /// Length from the tip to the end of the neck (mm), at least the flute length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shoulder_length: Option<f64>,
+    /// Length from the tip to the end of the shank (mm).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overall_length: Option<f64>,
+    /// Included point angle of a drill (degrees).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip_angle: Option<f64>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub vendor: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub product_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub product_url: String,
+    /// One of [`HOLDERS`] by id; omitted, no holder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holder: Option<String>,
+    /// Named cutting data. The first one is also written to `spindle_rpm`, `feed` and `plunge_feed`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub presets: Vec<CuttingPreset>,
 }
 
 fn two() -> u32 {
     2
+}
+
+/// Most cutting presets on one tool.
+pub const MAX_PRESETS: usize = 50;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Coolant {
+    #[default]
+    Off,
+    Flood,
+    Mist,
+    Air,
+    ThroughTool,
+}
+
+impl Coolant {
+    pub const ALL: [Coolant; 5] = [Coolant::Off, Coolant::Flood, Coolant::Mist, Coolant::Air, Coolant::ThroughTool];
+}
+
+/// Spindle speed (rev/min) and feeds (mm/min) for one use of a tool. Unset feeds fall back to `feed`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CuttingPreset {
+    pub name: String,
+    pub spindle_rpm: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ramp_spindle_rpm: Option<f64>,
+    pub feed: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_in_feed: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_out_feed: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition_feed: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ramp_feed: Option<f64>,
+    pub plunge_feed: f64,
+    #[serde(default)]
+    pub coolant: Coolant,
+}
+
+impl Default for CuttingPreset {
+    fn default() -> Self {
+        CuttingPreset {
+            name: "Default".into(),
+            spindle_rpm: 8000.0,
+            ramp_spindle_rpm: None,
+            feed: 400.0,
+            lead_in_feed: None,
+            lead_out_feed: None,
+            transition_feed: None,
+            ramp_feed: None,
+            plunge_feed: 100.0,
+            coolant: Coolant::Off,
+        }
+    }
+}
+
+/// A schematic tool holder: stacked cone frusta from the nose up, `(lower Ø, upper Ø, height)` in mm.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Holder {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub segments: &'static [(f64, f64, f64)],
+}
+
+/// The holders a tool can name. Dimensions are schematic, for the preview and clearance checks.
+pub const HOLDERS: &[Holder] = &[
+    Holder { id: "er16-sk40", name: "ER16 collet · SK40", segments: &[(22.0, 28.0, 30.0), (44.0, 44.0, 18.0), (63.0, 63.0, 16.0)] },
+    Holder { id: "er25-sk40", name: "ER25 collet · SK40", segments: &[(35.0, 42.0, 32.0), (50.0, 50.0, 18.0), (63.0, 63.0, 16.0)] },
+    Holder { id: "er32-sk40", name: "ER32 collet · SK40", segments: &[(42.0, 50.0, 35.0), (50.0, 50.0, 15.0), (63.0, 63.0, 16.0)] },
+    Holder { id: "shrink6-hsk63", name: "Shrink fit Ø6 · HSK63", segments: &[(21.0, 27.0, 60.0), (27.0, 40.0, 25.0), (63.0, 63.0, 20.0)] },
+    Holder { id: "shrink12-hsk63", name: "Shrink fit Ø12 · HSK63", segments: &[(24.0, 32.0, 70.0), (32.0, 44.0, 20.0), (63.0, 63.0, 20.0)] },
+];
+
+pub fn holder(id: &str) -> Option<&'static Holder> {
+    HOLDERS.iter().find(|h| h.id == id)
+}
+
+/// The read-only starting library: generic metric end mills, ball end mills and twist drills.
+/// Names are left empty so the interface names them in its own language.
+pub fn base_tools() -> Vec<Tool> {
+    let mills = [1.0_f64, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 16.0, 20.0].map(|d| (ToolKind::FlatEndmill, d));
+    let balls = [2.0_f64, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0].map(|d| (ToolKind::BallEndmill, d));
+    let drills = [3.3_f64, 4.2, 5.0, 6.0, 6.8, 8.0, 8.5, 10.0, 10.2, 12.0].map(|d| (ToolKind::Drill, d));
+    mills
+        .into_iter()
+        .chain(balls)
+        .chain(drills)
+        .enumerate()
+        .map(|(i, (kind, d))| {
+            let drill = kind == ToolKind::Drill;
+            let flutes_len = if drill { (d * 9.0).round() } else { (d * 2.5).clamp(6.0, 50.0) };
+            let mut t = Tool::new(i as u32 + 1, kind, d, flutes_len);
+            t.shaft_diameter = Some(if drill { d } else { d.max(3.0) });
+            t.shoulder_length = Some(flutes_len + if drill { 2.0 } else { 5.0 });
+            t.overall_length = Some(if drill { (d * 9.0 + 40.0).round() } else { (flutes_len + 30.0).max(40.0) });
+            t.stick_out = Some(flutes_len + 10.0);
+            t.tip_angle = drill.then_some(118.0);
+            t.holder = Some(if d <= 10.0 { "er16-sk40" } else { "er25-sk40" }.into());
+            let rpm = if drill { (25_000.0 / d).round() } else { (48_000.0 / d).clamp(2_000.0, 24_000.0).round() };
+            t.presets = vec![CuttingPreset { spindle_rpm: rpm, feed: (rpm * 0.1).round(), plunge_feed: (rpm * 0.05).round(), ..CuttingPreset::default() }];
+            t
+        })
+        .collect()
 }
 
 impl Tool {
@@ -131,6 +257,14 @@ impl Tool {
             material: None,
             holder_gauge: None,
             holder_stiffness: None,
+            shoulder_length: None,
+            overall_length: None,
+            tip_angle: None,
+            vendor: String::new(),
+            product_id: String::new(),
+            product_url: String::new(),
+            holder: None,
+            presets: Vec::new(),
         }
     }
     pub fn radius(&self) -> f64 {
@@ -183,6 +317,27 @@ impl Tool {
         }
         if [self.spindle_rpm, self.feed, self.plunge_feed, self.stepdown, self.stepover].iter().flatten().any(|v| !(*v > 0.0) || !(*v <= 1.0e6)) {
             return invalid("a tool's spindle speed, feeds, stepdown and stepover must be above 0");
+        }
+        if [self.shoulder_length, self.overall_length, self.stick_out, self.shaft_diameter].iter().flatten().any(|v| !(*v > 0.0) || !(*v <= 10_000.0)) {
+            return invalid("a tool's lengths and shank diameter must be above 0 and at most 10000 mm");
+        }
+        if self.tip_angle.is_some_and(|a| !(a > 0.0) || !(a <= 180.0)) {
+            return invalid("a tip angle is above 0° and at most 180°");
+        }
+        if [&self.vendor, &self.product_id].iter().any(|s| s.chars().count() > 120) || self.product_url.chars().count() > 512 {
+            return invalid("a tool's vendor and product id have at most 120 characters, its link 512");
+        }
+        if self.holder.as_deref().is_some_and(|id| holder(id).is_none()) {
+            return invalid("unknown tool holder");
+        }
+        if self.presets.len() > MAX_PRESETS {
+            return invalid(format!("a tool has at most {MAX_PRESETS} cutting presets"));
+        }
+        for p in &self.presets {
+            let optional = [p.ramp_spindle_rpm, p.lead_in_feed, p.lead_out_feed, p.transition_feed, p.ramp_feed];
+            if p.name.chars().count() > 120 || [p.spindle_rpm, p.feed, p.plunge_feed].into_iter().chain(optional.into_iter().flatten()).any(|v| !(v > 0.0) || !(v <= 1.0e6)) {
+                return invalid("a cutting preset has a name of at most 120 characters and speeds and feeds above 0");
+            }
         }
         Ok(())
     }

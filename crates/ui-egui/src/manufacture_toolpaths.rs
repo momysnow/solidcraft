@@ -272,7 +272,7 @@ fn shown_strokes(shown: Option<&(String, Arc<Vec<OpPath>>)>, setup: &str, pick: 
                 Some(_) => Role::Dimmed,
             };
             if rapid {
-                out.extend(dashes(&[a, b], &RAPID_DASH).into_iter().map(|(a, b)| Stroke { a, b, rapid, role }));
+                out.extend(dashes(&[a, b], &RAPID_DASH, 0.0).into_iter().map(|(a, b)| Stroke { a, b, rapid, role }));
             } else {
                 out.push(Stroke { a, b, rapid, role });
             }

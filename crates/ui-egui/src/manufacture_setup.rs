@@ -3,6 +3,7 @@
 //! Recut of #1782 onto `cam.setup`. Bodies, yellow work box, clickable WCS origin on the box.
 
 use serde_json::json;
+use solidcraft_engine::geom::prelude::*;
 use solidcraft_engine::doc::cam::{
     BoxAxisRef, BoxPoint, CamSetup, CamStock, SetupOperationType, StockHowMade, StockOffsetMode, WcsOrientationMode, WcsOriginMode,
     WorkCoordinateSystem,
@@ -44,7 +45,7 @@ pub fn open_new(app: &mut SolveApp) {
     let mut draft = CamSetup::new(&name);
     draft.wcs_origin_mode = WcsOriginMode::SelectedPoint;
     app.manufacture_workspace.setup_dialog = Some(SetupDialogState { existing_name: None, name, draft, tab: SetupDialogTab::Setup, picking: true });
-    app.ui.pick_bodies = true;
+    app.ui.pick_mode = solidcraft_engine::PickMode::Bodies;
     let _ = app.run("select.clear", json!({}));
 }
 
@@ -59,7 +60,7 @@ pub fn commit(app: &mut SolveApp) {
     };
     if save_setup(app, &state.name, state.draft) {
         app.manufacture_workspace.active_setup = state.name;
-        app.ui.pick_bodies = false;
+        app.ui.pick_mode = solidcraft_engine::PickMode::Faces;
         app.manufacture_workspace.setup_dialog = None;
     }
 }
@@ -69,7 +70,7 @@ pub fn cancel(app: &mut SolveApp) {
     if let Some(state) = app.manufacture_workspace.setup_dialog.take()
         && state.picking
     {
-        app.ui.pick_bodies = false;
+        app.ui.pick_mode = solidcraft_engine::PickMode::Faces;
     }
 }
 
@@ -141,14 +142,14 @@ pub fn show_dialogs(app: &mut SolveApp, ui: &mut egui::Ui) {
     }
     if cancel {
         if state.picking {
-            app.ui.pick_bodies = false;
+            app.ui.pick_mode = solidcraft_engine::PickMode::Faces;
         }
         app.manufacture_workspace.setup_dialog = None;
         return;
     }
     if commit && save_setup(app, &name, draft.clone()) {
         app.manufacture_workspace.active_setup = name;
-        app.ui.pick_bodies = false;
+        app.ui.pick_mode = solidcraft_engine::PickMode::Faces;
         app.manufacture_workspace.setup_dialog = None;
         return;
     }
@@ -238,7 +239,7 @@ fn setup_tab(ui: &mut egui::Ui, app: &mut SolveApp, name: &mut String, draft: &m
             let pick_label = if *picking { "Selecting bodies" } else { "Select bodies" };
             if ui_kit::button(ui, pick_label, if *picking { Button::Primary } else { Button::Ghost }).clicked() {
                 *picking = !*picking;
-                app.ui.pick_bodies = *picking;
+                app.ui.pick_mode = if *picking { solidcraft_engine::PickMode::Bodies } else { solidcraft_engine::PickMode::Faces };
                 if *picking {
                     let _ = app.run("select.clear", json!({}));
                 }

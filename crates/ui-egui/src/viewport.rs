@@ -1336,7 +1336,7 @@ pub(crate) fn model_scene_key(app: &SolveApp) -> u64 {
     h.finish()
 }
 
-fn scene_key(app: &SolveApp) -> u64 {
+pub(crate) fn scene_key(app: &SolveApp) -> u64 {
     scene_key_with_lod(scene_key_base(app), lod_generation(app))
 }
 

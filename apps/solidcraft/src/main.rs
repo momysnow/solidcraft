@@ -592,6 +592,7 @@ impl eframe::App for App {
         }
     }
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        storage.set_string(solidcraft_ui_egui::manufacture_tools::STORAGE_KEY, self.solve.tool_libraries_for_storage());
         let prefs = match self.prefs_for_storage(storage) {
             Ok(prefs) => prefs,
             Err(reason) => {
@@ -2456,6 +2457,7 @@ fn main() -> eframe::Result {
         if stored_ui.is_none() && !safe_mode {
             solidcraft_ui_egui::policy::apply_settings_profile(&mut app);
         }
+        app.load_tool_libraries(cc.storage.and_then(|s| s.get_string(solidcraft_ui_egui::manufacture_tools::STORAGE_KEY)).as_deref());
         #[cfg(feature = "usage-stats")]
         app.load_usage_stats(cc.storage.and_then(|s| s.get_string(solidcraft_ui_egui::usage_stats::STORAGE_KEY)).as_deref());
         if let Some(path) = &theme_file

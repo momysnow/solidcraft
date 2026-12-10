@@ -56,6 +56,8 @@ pub struct State {
     pub tool_library_dialog: Option<crate::manufacture_tools::ToolLibraryState>,
     pub edit_tool_dialog: Option<crate::manufacture_tools::EditToolState>,
     pub manage_stub_dialog: Option<crate::manufacture_tools::ManageStubState>,
+    /// The person's own tool libraries, kept by the host under `manufacture_tools::STORAGE_KEY`.
+    pub my_tools: crate::manufacture_tools::MyTools,
 }
 
 /// The ribbon tab of a running simulation: it replaces the process tabs while the simulation shows.
@@ -124,7 +126,7 @@ pub fn close_floating_dialogs(app: &mut SolveApp) {
     app.manufacture_workspace.tool_library_dialog = None;
     app.manufacture_workspace.edit_tool_dialog = None;
     app.manufacture_workspace.manage_stub_dialog = None;
-    app.ui.pick_bodies = false;
+    app.ui.pick_mode = solidcraft_engine::PickMode::Faces;
 }
 
 fn tab_for_command(id: &str) -> Option<&'static str> {

@@ -1175,89 +1175,8 @@ fn zoom_item(items: Vec<Sel>, enabled: bool) -> Item {
 
 /// The canvas menus put Repeat on
 /// top, then what fits the selection, our extras after a separator.
-/// A Drawing tool's row: its icon and key from the registry, on when the ribbon's button for it
-/// opens the tool (the registry's entry for it only reserves its place, and reads as off).
-fn tool(app: &SolveApp, id: &str, label: &str, enabled: bool) -> Item {
-    let mut item = cmd(app, id, label);
-    item.enabled = enabled && crate::drawing_workspace::can_open_options(id);
-    item
-}
-
-/// The sheet's menu in the Drawing workspace, laid out as a sketch's: what the selection takes
-/// (Edit, Delete), the tools, then Undo and Redo.
-fn drawing_items(app: &SolveApp) -> Vec<Item> {
-    use solidcraft_engine::doc::ids::encode;
-    let mut v = Vec::new();
-    let drawing = app.session.drawing("drawing.inspect").ok();
-    let chosen: Vec<u64> = app
-        .session
-        .selection
-        .iter()
-        .filter_map(|s| match s {
-            Sel::Drawing { drawing: d, object } if drawing.is_some_and(|open| open.id == *d) => Some(*object),
-            _ => None,
-        })
-        .collect();
-    if let ([one], Some(drawing)) = (&chosen[..], drawing) {
-        let object = json!({"object": encode(*one)});
-        if drawing.view(*one).is_some() {
-            v.push(act("ui.drawingEdit", "Edit View", "edit").with(object.clone()));
-            v.push(
-                tool(app, "drawing.view.projected.planned", "Projected View", drawing.can_project_from(*one).is_ok())
-                    .with(json!({"parent": encode(*one)})),
-            );
-            // A right-click on one of the view's model lines leaves that line's body out of it.
-            if let Some((view, shown)) = app.menu.drawing_line.as_ref().filter(|(view, _)| view == one) {
-                v.push(
-                    act("ui.drawingHideBody", "Hide in This View", "eye")
-                        .with(json!({"view": encode(*view), "path": shown.path, "body": shown.body})),
-                );
-            }
-        } else if drawing.dimension(*one).is_some() {
-            v.push(act("ui.drawingEdit", "Edit Text", "edit").with(object));
-        } else if drawing.notes.by_id(*one).is_some() {
-            v.push(act("ui.drawingEdit", "Edit Note", "edit").with(object));
-        }
-    }
-    if !chosen.is_empty() {
-        v.push(act("ui.delete", "Delete", "delete").key("Del"));
-        v.push(Item::sep());
-    }
-    if drawing.is_some() {
-        for (id, label) in [("drawing.view.base.planned", "Base View"), ("drawing.dimension", "Dimension"), ("drawing.note", "Note")] {
-            v.push(tool(app, id, label, true));
-        }
-        v.push(Item::sep());
-    }
-    v.push(cmd(app, "edit.undo", "Undo").on(!app.session.undo.is_empty()));
-    v.push(cmd(app, "edit.redo", "Redo").on(!app.session.redo.is_empty()));
-    v
-}
-
-/// The sketch whose entries the menu of selected profiles offers: the sketch of the profile under
-/// the right-click when it is among them, else the first selected profile's sketch.
-fn profile_menu_sketch(app: &SolveApp, sel: &[Sel]) -> Option<u64> {
-    let mut sketches = sel.iter().filter_map(|s| if let Sel::Profile { sketch, .. } = s { Some(*sketch) } else { None });
-    let first = sketches.next()?;
-    let under = app.menu.profile_sketch.filter(|id| *id == first || sketches.any(|s| s == *id));
-    Some(under.unwrap_or(first))
-}
-
-fn viewport_items(app: &SolveApp) -> Vec<Item> {
-    if crate::drawing_workspace::active(app) {
-        return drawing_items(app);
-    }
-    // After Select All the menu is the bodies' menu: the scope is named once, as the menu opens.
-    let resolved: Vec<Sel>;
-    let sel: &[Sel] = if app.session.all_bodies_selected() {
-        resolved = app.session.selected_items().unwrap_or_default();
-        &resolved
-    } else {
-        &app.session.selection
-    };
 fn flyout(id: &str, label: &str, icon: &str, children: Vec<Item>) -> Item {
-    let enabled = children.iter().any(|c| c.enabled && !c.is_sep() && !c.is_heading());
-    Item { id: id.into(), label: label.into(), shortcut: String::new(), enabled, icon: icon.into(), params: None, children, swatch: None, tip: None }
+    Item::submenu(id, label, icon, children)
 }
 
 fn cmds(app: &SolveApp, ids: &[&str]) -> Vec<Item> {
@@ -1416,11 +1335,89 @@ fn manufacture_viewport_items(app: &SolveApp) -> Vec<Item> {
     ]
 }
 
+/// A Drawing tool's row: its icon and key from the registry, on when the ribbon's button for it
+/// opens the tool (the registry's entry for it only reserves its place, and reads as off).
+fn tool(app: &SolveApp, id: &str, label: &str, enabled: bool) -> Item {
+    let mut item = cmd(app, id, label);
+    item.enabled = enabled && crate::drawing_workspace::can_open_options(id);
+    item
+}
+
+/// The sheet's menu in the Drawing workspace, laid out as a sketch's: what the selection takes
+/// (Edit, Delete), the tools, then Undo and Redo.
+fn drawing_items(app: &SolveApp) -> Vec<Item> {
+    use solidcraft_engine::doc::ids::encode;
+    let mut v = Vec::new();
+    let drawing = app.session.drawing("drawing.inspect").ok();
+    let chosen: Vec<u64> = app
+        .session
+        .selection
+        .iter()
+        .filter_map(|s| match s {
+            Sel::Drawing { drawing: d, object } if drawing.is_some_and(|open| open.id == *d) => Some(*object),
+            _ => None,
+        })
+        .collect();
+    if let ([one], Some(drawing)) = (&chosen[..], drawing) {
+        let object = json!({"object": encode(*one)});
+        if drawing.view(*one).is_some() {
+            v.push(act("ui.drawingEdit", "Edit View", "edit").with(object.clone()));
+            v.push(
+                tool(app, "drawing.view.projected.planned", "Projected View", drawing.can_project_from(*one).is_ok())
+                    .with(json!({"parent": encode(*one)})),
+            );
+            // A right-click on one of the view's model lines leaves that line's body out of it.
+            if let Some((view, shown)) = app.menu.drawing_line.as_ref().filter(|(view, _)| view == one) {
+                v.push(
+                    act("ui.drawingHideBody", "Hide in This View", "eye")
+                        .with(json!({"view": encode(*view), "path": shown.path, "body": shown.body})),
+                );
+            }
+        } else if drawing.dimension(*one).is_some() {
+            v.push(act("ui.drawingEdit", "Edit Text", "edit").with(object));
+        } else if drawing.notes.by_id(*one).is_some() {
+            v.push(act("ui.drawingEdit", "Edit Note", "edit").with(object));
+        }
+    }
+    if !chosen.is_empty() {
+        v.push(act("ui.delete", "Delete", "delete").key("Del"));
+        v.push(Item::sep());
+    }
+    if drawing.is_some() {
+        for (id, label) in [("drawing.view.base.planned", "Base View"), ("drawing.dimension", "Dimension"), ("drawing.note", "Note")] {
+            v.push(tool(app, id, label, true));
+        }
+        v.push(Item::sep());
+    }
+    v.push(cmd(app, "edit.undo", "Undo").on(!app.session.undo.is_empty()));
+    v.push(cmd(app, "edit.redo", "Redo").on(!app.session.redo.is_empty()));
+    v
+}
+
+/// The sketch whose entries the menu of selected profiles offers: the sketch of the profile under
+/// the right-click when it is among them, else the first selected profile's sketch.
+fn profile_menu_sketch(app: &SolveApp, sel: &[Sel]) -> Option<u64> {
+    let mut sketches = sel.iter().filter_map(|s| if let Sel::Profile { sketch, .. } = s { Some(*sketch) } else { None });
+    let first = sketches.next()?;
+    let under = app.menu.profile_sketch.filter(|id| *id == first || sketches.any(|s| s == *id));
+    Some(under.unwrap_or(first))
+}
+
 fn viewport_items(app: &SolveApp) -> Vec<Item> {
+    if crate::drawing_workspace::active(app) {
+        return drawing_items(app);
+    }
     if crate::manufacture_workspace::active(app) {
         return manufacture_viewport_items(app);
     }
-    let sel = &app.session.selection;
+    // After Select All the menu is the bodies' menu: the scope is named once, as the menu opens.
+    let resolved: Vec<Sel>;
+    let sel: &[Sel] = if app.session.all_bodies_selected() {
+        resolved = app.session.selected_items().unwrap_or_default();
+        &resolved
+    } else {
+        &app.session.selection
+    };
     let has = |f: fn(&Sel) -> bool| sel.iter().any(f);
     let mut v = Vec::new();
     if let Some((_, label)) = &app.last_command {

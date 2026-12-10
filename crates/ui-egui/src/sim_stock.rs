@@ -374,8 +374,8 @@ fn transport_button(ui: &mut egui::Ui, size: f32, glyph: &str, label: &str) -> e
         ui.painter().rect_filled(rect, t.radius_sm, t.hover);
     }
     let ink = if response.hovered() { t.accent } else { t.icon };
-    crate::icons::glyphs::transport_glyph_scaled(ui.painter(), rect.center() + egui::vec2(1.0, 1.0), glyph, t.overlay, GLYPH_SCALE);
-    crate::icons::glyphs::transport_glyph_scaled(ui.painter(), rect.center(), glyph, ink, GLYPH_SCALE);
+    solidcraft_look::glyphs::transport_glyph_scaled(ui.painter(), rect.center() + egui::vec2(1.0, 1.0), glyph, t.overlay, GLYPH_SCALE);
+    solidcraft_look::glyphs::transport_glyph_scaled(ui.painter(), rect.center(), glyph, ink, GLYPH_SCALE);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label)
 }
@@ -417,7 +417,7 @@ pub fn playback(app: &mut SolveApp, ui: &mut egui::Ui, viewport: egui::Rect) {
         return;
     }
     let Some((time, total_time)) = app.session.sim_time() else { return };
-    let view = crate::shell::bottom_overlay_rect(app, crate::shell::content_rect(app, viewport));
+    let view = crate::shell::bottom_readout_rect(app, crate::shell::content_rect(app, viewport));
     let nav = app.viewport.layout.as_ref().map(|l| l.navigation).filter(|n| {
         n.is_positive() && n.is_finite() && app.ui.show_navigation_bar && app.preferences.navigation_bar.edge == crate::ui_kit::NavigationEdge::Bottom
     });

@@ -64,3 +64,24 @@ fn a_post_replies_with_its_schema() {
     let warned = run(&mut s, "cam.post", json!({"setup": "Top", "postname": "x"}));
     matches(&warned, true);
 }
+
+#[test]
+fn a_tool_keeps_its_catalogue_fields_and_presets() {
+    let mut s = Session::default();
+    let preset = json!({"name": "Aluminium", "spindle_rpm": 12000, "feed": 900, "plunge_feed": 300, "ramp_feed": 450, "coolant": "mist"});
+    run(
+        &mut s,
+        "cam.tool.define",
+        json!({"number": 7, "diameter": 6, "flute_length": 18, "description": "Rougher", "shoulder_length": 24, "overall_length": 60,
+            "vendor": "Acme", "product_id": "R6", "product_url": "https://example.com/r6", "holder": "er16-sk40", "presets": [preset]}),
+    );
+    let t = s.doc.cam.tool(7).cloned().unwrap();
+    assert_eq!((t.vendor.as_str(), t.product_id.as_str(), t.holder.as_deref()), ("Acme", "R6", Some("er16-sk40")));
+    assert_eq!((t.shoulder_length, t.overall_length), (Some(24.0), Some(60.0)));
+    assert_eq!((t.spindle_rpm, t.feed, t.plunge_feed), (Some(12000.0), Some(900.0), Some(300.0)));
+    assert_eq!(t.presets[0].coolant, solidcraft_cam::Coolant::Mist);
+    assert_eq!(t.presets[0].ramp_feed, Some(450.0));
+    let bad = json!({"number": 8, "diameter": 6, "flute_length": 18, "presets": [{"name": "x", "spindle_rpm": -1, "feed": 1, "plunge_feed": 1}]});
+    assert!(s.execute("cam.tool.define", &bad).is_err());
+    assert!(s.execute("cam.tool.define", &json!({"number": 8, "diameter": 6, "flute_length": 18, "holder": "nope"})).is_err());
+}

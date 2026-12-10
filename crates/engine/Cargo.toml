@@ -66,6 +66,8 @@ name = "sketch_target_bench"
 required-features = ["solver-profiling"]
 
 [dependencies]
+# The CAM regions and the simulation read solidcore records (momysnow fork).
+solidcore-record = { workspace = true }
 # Security-scoped bookmarks of opened files and linked designs (Mac App Store build, #26091);
 # does nothing in any other build.
 solidcraft-bookmarks = { workspace = true }

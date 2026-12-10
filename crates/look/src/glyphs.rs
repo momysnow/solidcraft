@@ -9,7 +9,7 @@ pub fn transport_glyph(p: &egui::Painter, c: egui::Pos2, what: &str, col: Color3
 }
 
 /// `transport_glyph` drawn `k` times its size, for the simulation's larger buttons.
-pub(crate) fn transport_glyph_scaled(p: &egui::Painter, c: egui::Pos2, what: &str, col: Color32, k: f32) {
+pub fn transport_glyph_scaled(p: &egui::Painter, c: egui::Pos2, what: &str, col: Color32, k: f32) {
     let at = |x: f32, y: f32| pos2(c.x + x * k, c.y + y * k);
     let tri = |dir: f32, dx: f32| {
         let pts = vec![at(dx - 4.0 * dir, -5.0), at(dx + 4.0 * dir, 0.0), at(dx - 4.0 * dir, 5.0)];

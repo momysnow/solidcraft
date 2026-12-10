@@ -951,3 +951,23 @@ fn shape_distance_to_circular_walls_is_the_radial_gap() {
         close(shape.dist(p), want, 1e-6);
     }
 }
+
+#[test]
+fn base_tools_are_valid_with_unique_numbers_and_round_trip() {
+    let tools = crate::base_tools();
+    assert_eq!(tools.len(), 28);
+    let mut numbers: Vec<u32> = tools.iter().map(|t| t.number).collect();
+    numbers.dedup();
+    assert_eq!(numbers.len(), tools.len());
+    for t in &tools {
+        t.validate().unwrap();
+        let back: Tool = serde_json::from_value(serde_json::to_value(t).unwrap()).unwrap();
+        assert_eq!(&back, t);
+    }
+    let mut bad = tools[0].clone();
+    bad.holder = Some("nope".into());
+    assert!(bad.validate().is_err());
+    bad.holder = None;
+    bad.presets[0].feed = f64::NAN;
+    assert!(bad.validate().is_err());
+}
