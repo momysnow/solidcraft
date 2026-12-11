@@ -5,8 +5,9 @@
 //! Deviations: none (no upstream counterpart). No recursion.
 
 use crate::det;
+use crate::plane_geom::PlaneGeom;
 use crate::vec_geom::{Vec2Geom, Vec3Geom};
-use cad_values::{Loop2, Region2, Seg2};
+use cad_values::{Loop2, Plane, Region2, Seg2};
 use cad_values::{Vec2, Vec3};
 
 /// How far from a unit vector, or from square to another, a frame's axis may be.
@@ -307,5 +308,202 @@ impl Rigid3 {
     pub fn angle_to(&self, other: &Rigid3) -> f64 {
         let trace = self.x.dot(other.x) + self.y.dot(other.y) + self.z.dot(other.z);
         det::acos(((trace - 1.0) / 2.0).clamp(-1.0, 1.0))
+    }
+
+    /// The frame at `origin` whose z axis points along `z` and whose x axis along `x`, which must
+    /// be square to `z` (the cosine of their angle at most `1e-6`). With no `x`, the x axis is
+    /// world X for a `z` along world Z or Y, world Y (signed as `z`'s x) for one along world X,
+    /// and otherwise the horizontal Z × `z`, made square to `z`.
+    pub fn from_z(origin: Vec3, z: Vec3, x: Option<Vec3>) -> Result<Rigid3, FrameRefused> {
+        let z = z
+            .normalized()
+            .filter(|z| z.is_finite())
+            .ok_or(FrameRefused::ZNotADirection)?;
+        let x = match x {
+            Some(x) => {
+                let x = x
+                    .normalized()
+                    .filter(|x| x.is_finite())
+                    .ok_or(FrameRefused::XNotADirection)?;
+                if x.dot(z).abs() > 1e-6 {
+                    return Err(FrameRefused::XNotSquare);
+                }
+                x
+            }
+            None => {
+                let near = 1.0 - 1e-9;
+                let x = if z.z.abs() > near || z.y.abs() > near {
+                    Vec3::X
+                } else if z.x.abs() > near {
+                    Vec3::new(0.0, z.x.signum(), 0.0)
+                } else {
+                    Vec3::Z
+                        .cross(z)
+                        .normalized()
+                        .ok_or(FrameRefused::ZNotADirection)?
+                };
+                // The snapped axes above are only nearly square to a nearly snapped `z`.
+                (x - z * x.dot(z))
+                    .normalized()
+                    .ok_or(FrameRefused::ZNotADirection)?
+            }
+        };
+        let y = z
+            .cross(x)
+            .normalized()
+            .filter(|y| y.is_finite())
+            .ok_or(FrameRefused::NoFrame)?;
+        Rigid3::frame(origin, x, y).ok_or(FrameRefused::NoFrame)
+    }
+
+    /// `regions` drawn on `plane`, in this frame's XY (the plane's points put into the frame's
+    /// coordinates, their heights dropped). Arcs keep their radius; a plane facing against the
+    /// frame's z mirrors them. `None` unless the plane is square to the frame's z, within `1e-9`.
+    #[must_use]
+    pub fn plane_regions(&self, plane: &Plane, regions: &[Region2]) -> Option<Vec<Region2>> {
+        let facing = plane.normal().dot(self.z);
+        if !(facing.abs() > 1.0 - 1e-9) {
+            return None;
+        }
+        let mirrored = facing < 0.0;
+        let x_axis = plane.dir_to_world(Vec2::new(1.0, 0.0));
+        let turn = det::atan2(x_axis.dot(self.y), x_axis.dot(self.x));
+        let point = |p: Vec2| {
+            let d = plane.to_world(p) - self.shift;
+            Vec2::new(d.dot(self.x), d.dot(self.y))
+        };
+        let seg = |s: &Seg2| match *s {
+            Seg2::Line { a, b } => Seg2::Line {
+                a: point(a),
+                b: point(b),
+            },
+            Seg2::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            } => Seg2::Arc {
+                center: point(center),
+                radius,
+                start: if mirrored { turn - start } else { turn + start },
+                sweep: if mirrored { -sweep } else { sweep },
+            },
+            Seg2::Cubic { p0, p1, p2, p3 } => Seg2::Cubic {
+                p0: point(p0),
+                p1: point(p1),
+                p2: point(p2),
+                p3: point(p3),
+            },
+            Seg2::Conic { a, apex, b, w } => Seg2::Conic {
+                a: point(a),
+                apex: point(apex),
+                b: point(b),
+                w,
+            },
+            Seg2::Bezier { n, p } => Seg2::Bezier { n, p: p.map(point) },
+        };
+        let lp = |l: &Loop2| Loop2 {
+            segs: l.segs.iter().map(seg).collect(),
+        };
+        Some(
+            regions
+                .iter()
+                .map(|r| Region2 {
+                    outer: lp(&r.outer),
+                    holes: r.holes.iter().map(lp).collect(),
+                })
+                .collect(),
+        )
+    }
+}
+
+/// Why [`Rigid3::from_z`] made no frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameRefused {
+    /// The z axis is zero or not finite.
+    ZNotADirection,
+    /// The x axis is zero or not finite.
+    XNotADirection,
+    /// The x axis is not square to the z axis.
+    XNotSquare,
+    /// The axes do not form a frame.
+    NoFrame,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FrameRefused, Rigid3};
+    use crate::plane_geom::PlaneGeom;
+    use crate::vec_geom::Vec3Geom;
+    use cad_values::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
+
+    #[test]
+    fn a_frame_from_z_round_trips_and_keeps_its_axes() {
+        for z in [Vec3::Z, Vec3::X, -Vec3::Y, Vec3::new(1.0, 2.0, 3.0)] {
+            let f = Rigid3::from_z(Vec3::new(1.0, 2.0, 3.0), z, None).unwrap();
+            assert!(f.z.dist(z.normalized().unwrap()) < 1e-12, "{z:?}");
+            assert!(f.x.dot(f.z).abs() < 1e-12 && f.y.dot(f.z).abs() < 1e-12);
+            let w = Vec3::new(4.0, -5.0, 6.0);
+            assert!(f.inverse().point(f.point(w)).dist(w) < 1e-9);
+        }
+        // Along world Z the axes are the world's.
+        let up = Rigid3::from_z(Vec3::ZERO, Vec3::Z, None).unwrap();
+        assert_eq!((up.x, up.y), (Vec3::X, Vec3::Y));
+    }
+
+    #[test]
+    fn a_frame_from_z_refuses_bad_axes() {
+        let z = Vec3::Z;
+        assert_eq!(
+            Rigid3::from_z(Vec3::ZERO, Vec3::ZERO, None),
+            Err(FrameRefused::ZNotADirection)
+        );
+        assert_eq!(
+            Rigid3::from_z(Vec3::ZERO, Vec3::new(f64::NAN, 0.0, 1.0), None),
+            Err(FrameRefused::ZNotADirection)
+        );
+        assert_eq!(
+            Rigid3::from_z(Vec3::ZERO, z, Some(Vec3::ZERO)),
+            Err(FrameRefused::XNotADirection)
+        );
+        assert_eq!(
+            Rigid3::from_z(Vec3::ZERO, z, Some(Vec3::new(1.0, 0.0, 0.1))),
+            Err(FrameRefused::XNotSquare)
+        );
+        let given = Rigid3::from_z(Vec3::ZERO, z, Some(Vec3::Y)).unwrap();
+        assert_eq!((given.x, given.y), (Vec3::Y, -Vec3::X));
+    }
+
+    #[test]
+    fn regions_on_a_plane_come_into_the_frame_and_a_facing_plane_mirrors_arcs() {
+        let square = |p: &Plane| Rigid3::frame(p.origin, p.x, p.y).unwrap();
+        let disc = vec![Region2 {
+            outer: Loop2 {
+                segs: vec![Seg2::Arc {
+                    center: Vec2::new(1.0, 0.0),
+                    radius: 2.0,
+                    start: 0.5,
+                    sweep: 1.0,
+                }],
+            },
+            holes: vec![],
+        }];
+        let top = Plane::from_normal(Vec3::new(0.0, 0.0, 5.0), Vec3::Z).unwrap();
+        let frame = square(&top);
+        let same = frame.plane_regions(&top, &disc).unwrap();
+        assert_eq!(same, disc);
+        let under = top.flipped(false);
+        let Seg2::Arc {
+            center,
+            start,
+            sweep,
+            ..
+        } = frame.plane_regions(&under, &disc).unwrap()[0].outer.segs[0]
+        else {
+            panic!("an arc stays an arc");
+        };
+        assert!(center.x == 1.0 && center.y == 0.0 && start == -0.5 && sweep == -1.0);
+        let side = Plane::from_normal(Vec3::ZERO, Vec3::X).unwrap();
+        assert!(frame.plane_regions(&side, &disc).is_none());
     }
 }

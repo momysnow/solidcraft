@@ -640,7 +640,7 @@ fn paint_setup(app: &SolveApp, painter: &egui::Painter, proj: &viewport::Proj, s
         let p = cad_values::Vec3::new(world[0], world[1], world[2]);
         let Some(sp) = proj.to_screen(p) else { continue };
         let active = (origin[0] - world[0]).abs() < 1e-3 && (origin[1] - world[1]).abs() < 1e-3 && (origin[2] - world[2]).abs() < 1e-3;
-        let hot = hover.is_some_and(|h| h.distance(sp) <= 14.0);
+        let hot = hover.is_some_and(|h| screen_gap(h, sp) <= 14.0);
         let color = if active {
             tk.accent
         } else if hot {
@@ -700,12 +700,18 @@ fn box_points(min: [f64; 3], max: [f64; 3]) -> Vec<(BoxPoint, [f64; 3])> {
     out
 }
 
+/// The distance between two screen points, in points.
+fn screen_gap(a: egui::Pos2, b: egui::Pos2) -> f32 {
+    let v = |p: egui::Pos2| cad_values::Vec2::new(f64::from(p.x), f64::from(p.y));
+    v(a).dist(v(b)) as f32
+}
+
 fn nearest_box_point(proj: &viewport::Proj, screen: egui::Pos2, min: [f64; 3], max: [f64; 3], radius: f32) -> Option<(BoxPoint, [f64; 3])> {
     let mut best: Option<(f32, BoxPoint, [f64; 3])> = None;
     for (bp, world) in box_points(min, max) {
         let p = cad_values::Vec3::new(world[0], world[1], world[2]);
         let Some(sp) = proj.to_screen(p) else { continue };
-        let d = sp.distance(screen);
+        let d = screen_gap(sp, screen);
         if d <= radius && best.is_none_or(|(bd, _, _)| d < bd) {
             best = Some((d, bp, world));
         }

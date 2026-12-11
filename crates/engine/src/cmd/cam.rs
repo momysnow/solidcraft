@@ -3,7 +3,8 @@
 //! Geometry is a sketch profile or planar face (or explicit polylines); depths and feeds are
 //! expressions evaluated when posting.
 
-use cad_values::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
+use cad_geom::rigid::{FrameRefused, Rigid3};
+use cad_values::{Loop2, Plane, Region2, Seg2, Vec3};
 use serde_json::{Value, json};
 use solidcraft_cam_engine::{
     ContourParams, Cut, Feeds, Heights, MoveKind, POSTS, PocketParams, Section, Side, ToolShape, Toolpath, adaptive, contour, pocket,
@@ -617,22 +618,21 @@ fn resolve_post(cam: &CamSettings, name: &str) -> std::result::Result<String, St
     if solidcraft_cam_engine::is_post(name) { Ok(name.to_string()) } else { Err(format!("unknown post `{name}` (built-in: {})", POSTS.join(", "))) }
 }
 
+/// A setup's work coordinates: its origin, tool axis (z) and X axis.
 pub(super) struct WorkFrame {
-    o: Vec3,
-    x: Vec3,
-    y: Vec3,
-    z: Vec3,
+    to_model: Rigid3,
+    to_work: Rigid3,
 }
 
 impl WorkFrame {
+    /// A model point in work coordinates.
     pub(super) fn local(&self, p: Vec3) -> Vec3 {
-        let d = p - self.o;
-        Vec3::new(d.dot(self.x), d.dot(self.y), d.dot(self.z))
+        self.to_work.point(p)
     }
 
     /// The inverse of `local`: a work point in model coordinates.
     pub(super) fn model(&self, w: Vec3) -> Vec3 {
-        self.o + self.x * w.x + self.y * w.y + self.z * w.z
+        self.to_model.point(w)
     }
 }
 
@@ -687,64 +687,23 @@ fn fill_path(out: &mut ToolpathOperation, path: &Toolpath, frame: &WorkFrame, to
 }
 
 /// Work X and Y for a tool axis. Along a world axis they are world axes too.
-fn axes(axis: Vec3) -> Option<(Vec3, Vec3, Vec3)> {
-    let z = axis.normalized().filter(|z| z.is_finite())?;
-    let x = if z.z.abs() > 1.0 - 1e-9 || z.y.abs() > 1.0 - 1e-9 {
-        Vec3::new(1.0, 0.0, 0.0)
-    } else if z.x.abs() > 1.0 - 1e-9 {
-        Vec3::new(0.0, z.x.signum(), 0.0)
-    } else {
-        Vec3::new(0.0, 0.0, 1.0).cross(z).normalized()?
-    };
-    // The snapped axes above are only nearly square to a nearly vertical tool axis.
-    let x = (x - z * x.dot(z)).normalized()?;
-    Some((x, z.cross(x), z))
-}
-
 pub(super) fn work_frame(setup: &CamSetup) -> std::result::Result<WorkFrame, String> {
-    let z = setup.tool_axis_vec().normalized().filter(|z| z.is_finite()).ok_or("the setup's tool axis is not a direction")?;
-    let x = match setup.x_axis {
-        Some(a) => {
-            let x = Vec3::new(a[0], a[1], a[2]).normalized().filter(|x| x.is_finite()).ok_or("the setup's X axis is not a direction")?;
-            if x.dot(z).abs() > 1e-6 {
-                return Err("the setup's X axis must be square to the tool axis".into());
-            }
-            x
-        }
-        None => axes(z).ok_or("the setup's tool axis is not a direction")?.0,
-    };
-    let y = z.cross(x);
-    let y = y.normalized().filter(|y| y.is_finite()).ok_or("the setup's axes do not form a frame")?;
-    Ok(WorkFrame { o: setup.work_origin_vec(), x, y, z })
+    let x = setup.x_axis.map(|a| Vec3::new(a[0], a[1], a[2]));
+    let to_model = Rigid3::from_z(setup.work_origin_vec(), setup.tool_axis_vec(), x).map_err(|e| match e {
+        FrameRefused::ZNotADirection => "the setup's tool axis is not a direction",
+        FrameRefused::XNotADirection => "the setup's X axis is not a direction",
+        FrameRefused::XNotSquare => "the setup's X axis must be square to the tool axis",
+        FrameRefused::NoFrame => "the setup's axes do not form a frame",
+    })?;
+    Ok(WorkFrame { to_model, to_work: to_model.inverse() })
 }
 
 /// Sketch-plane regions in a setup's XY. The sketch plane must face along the tool axis.
 fn to_setup(plane: &Plane, frame: &WorkFrame, regions: &[Region2]) -> std::result::Result<Vec<Region2>, String> {
-    let facing = plane.normal().dot(frame.z);
-    if !(facing.abs() > 1.0 - 1e-9) {
-        return Err("not supported yet: operations on a sketch or face that is not square to the setup's tool axis".into());
-    }
-    let mirrored = facing < 0.0;
-    let x_axis = plane.dir_to_world(Vec2::new(1.0, 0.0));
-    let turn = x_axis.dot(frame.y).atan2(x_axis.dot(frame.x));
-    let point = |p: Vec2| {
-        let w = frame.local(plane.to_world(p));
-        Vec2::new(w.x, w.y)
-    };
-    let seg = |s: &Seg2| match *s {
-        Seg2::Line { a, b } => Seg2::Line { a: point(a), b: point(b) },
-        Seg2::Arc { center, radius, start, sweep } => Seg2::Arc {
-            center: point(center),
-            radius,
-            start: if mirrored { turn - start } else { turn + start },
-            sweep: if mirrored { -sweep } else { sweep },
-        },
-        Seg2::Cubic { p0, p1, p2, p3 } => Seg2::Cubic { p0: point(p0), p1: point(p1), p2: point(p2), p3: point(p3) },
-        Seg2::Conic { a, apex, b, w } => Seg2::Conic { a: point(a), apex: point(apex), b: point(b), w },
-        Seg2::Bezier { n, p } => Seg2::Bezier { n, p: p.map(point) },
-    };
-    let lp = |l: &Loop2| Loop2 { segs: l.segs.iter().map(seg).collect() };
-    Ok(regions.iter().map(|r| Region2 { outer: lp(&r.outer), holes: r.holes.iter().map(lp).collect() }).collect())
+    frame
+        .to_model
+        .plane_regions(plane, regions)
+        .ok_or_else(|| "not supported yet: operations on a sketch or face that is not square to the setup's tool axis".to_string())
 }
 
 fn outline(geom: &[LinkGeom]) -> std::result::Result<Region2, String> {

@@ -8,7 +8,6 @@
 pub use crate::cam_tool::*;
 use cad_values::{Loop2, Region2, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
-use solidcraft_geom::prelude::*;
 
 use crate::{DocError, Expr, ProfileSel, Result};
 
@@ -258,11 +257,8 @@ impl CamSetup {
             if x.iter().any(|v| !v.is_finite()) || x == [0.0, 0.0, 0.0] {
                 return Err(DocError::Invalid("the X axis must be a finite non-zero vector".into()));
             }
-            let z = self.tool_axis_vec();
-            let xv = Vec3::new(x[0], x[1], x[2]);
-            let zlen = (z.x * z.x + z.y * z.y + z.z * z.z).sqrt();
-            let xlen = (xv.x * xv.x + xv.y * xv.y + xv.z * xv.z).sqrt();
-            if zlen > 0.0 && xlen > 0.0 && (z.dot(xv) / (zlen * xlen)).abs() > 1e-6 {
+            let square = cad_geom::rigid::Rigid3::from_z(Vec3::ZERO, self.tool_axis_vec(), Some(Vec3::new(x[0], x[1], x[2])));
+            if square == Err(cad_geom::rigid::FrameRefused::XNotSquare) {
                 return Err(DocError::Invalid("the X axis must be square to the tool axis".into()));
             }
         }
@@ -952,6 +948,7 @@ pub fn default_cut(bottom: Expr, stepdown: Expr) -> CamCut {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use solidcraft_geom::prelude::*;
 
     #[test]
     fn polygon_region_roundtrips_to_region2() {

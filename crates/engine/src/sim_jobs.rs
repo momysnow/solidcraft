@@ -433,7 +433,7 @@ impl Job {
         };
         let from_axis = Vec3::from(prev.map_or(m.axis, |p| p.axis));
         let to_axis = Vec3::from(m.axis);
-        let axis = (from_axis + (to_axis - from_axis) * f).normalized().unwrap_or(to_axis);
+        let axis = cad_geom::vec_geom::blend_directions(from_axis, to_axis, f).unwrap_or(to_axis);
         Some((m.tool, <[f64; 3]>::from(at), <[f64; 3]>::from(axis)))
     }
 

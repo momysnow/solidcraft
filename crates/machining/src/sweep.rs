@@ -18,7 +18,7 @@ use cad_values::Vec3;
 
 use solidcraft_geom::Aabb3;
 
-use crate::det_math;
+use cad_geom::det as det_math;
 #[allow(unused_imports)]
 use solidcraft_geom::prelude::*;
 

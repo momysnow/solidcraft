@@ -232,6 +232,13 @@ impl Vec3Geom for Vec3 {
     }
 }
 
+/// The direction a fraction `t` of the way from direction `a` to direction `b`: their linear
+/// blend made a unit vector. `None` where the blend has no direction (opposite directions halfway).
+#[must_use]
+pub fn blend_directions(a: Vec3, b: Vec3, t: f64) -> Option<Vec3> {
+    (a + (b - a) * t).normalized()
+}
+
 /// The squared length under which a line's direction is taken as no direction.
 const NO_DIRECTION_SQ: f64 = 1.0e-24;
 
