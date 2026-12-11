@@ -6910,6 +6910,7 @@ dependencies = [
 name = "solidcraft-cam-engine"
 version = "0.59.0"
 dependencies = [
+ "cad-geom",
  "cad-values",
  "camcraft-motion",
  "camcraft-post",

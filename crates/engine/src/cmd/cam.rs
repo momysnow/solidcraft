@@ -5,7 +5,9 @@
 
 use cad_values::{Loop2, Plane, Region2, Seg2, Vec2, Vec3};
 use serde_json::{Value, json};
-use solidcraft_cam_engine::{ContourParams, Cut, Feeds, Heights, POSTS, PocketParams, Section, Side, ToolShape, Toolpath, adaptive, contour, pocket};
+use solidcraft_cam_engine::{
+    ContourParams, Cut, Feeds, Heights, MoveKind, POSTS, PocketParams, Section, Side, ToolShape, Toolpath, adaptive, contour, pocket,
+};
 use solidcraft_doc::cam::{
     CamAdaptiveParams, CamContourParams, CamCut, CamFaceRef, CamGeometry, CamOperation, CamPocketParams, CamSettings, CamSetup, CamSide, MAX_OPS,
     MAX_PRESETS, MAX_SETUPS, MAX_TOOLS, PolygonRegion, StockBox, Tool, ToolKind, WcsOriginMode, default_adaptive_params, default_contour_params,
@@ -673,19 +675,14 @@ fn toolpath_cmd(s: &mut Session, p: &Value) -> Result<Value> {
 fn fill_path(out: &mut ToolpathOperation, path: &Toolpath, frame: &WorkFrame, tolerance: f64) {
     let (cut, rapid) = path.lengths();
     out.length_mm = cut + rapid;
-    let mut prev: Option<Vec3> = None;
-    for (w, cutting) in path.points(tolerance) {
-        let w = Vec3::new(w[0], w[1], w[2]);
-        let kind = match prev {
-            _ if !cutting => PathKind::Rapid,
-            // A feed that only goes down (no XY motion) is a plunge.
-            Some(p) if (w.x - p.x).hypot(w.y - p.y) <= 1e-9 && w.z < p.z - 1e-9 => PathKind::Plunge,
-            _ => PathKind::Feed,
-        };
-        prev = Some(w);
-        let m = frame.model(w);
+    for (w, kind) in path.points(tolerance) {
+        let m = frame.model(Vec3::new(w[0], w[1], w[2]));
         out.points.push([m.x, m.y, m.z]);
-        out.kinds.push(kind);
+        out.kinds.push(match kind {
+            MoveKind::Rapid => PathKind::Rapid,
+            MoveKind::Feed => PathKind::Feed,
+            MoveKind::Plunge => PathKind::Plunge,
+        });
     }
 }
 

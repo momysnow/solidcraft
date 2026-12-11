@@ -4,8 +4,10 @@
 //! CamCraft's verification findings and posted machine code.
 #![forbid(unsafe_code)]
 
-use cad_values::{Region2, Seg2, Vec2};
-use camcraft_motion::cl::{MoveKind, Toolpath as ClPath};
+use cad_geom::prelude::*;
+use cad_values::{Region2, Seg2, Vec2, Vec3};
+pub use camcraft_motion::cl::MoveKind;
+use camcraft_motion::cl::Toolpath as ClPath;
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Links;
@@ -133,37 +135,18 @@ pub struct Toolpath {
 }
 
 impl Toolpath {
-    /// The path's points with whether the move ending there cuts, arcs cut into chords within `tol`.
-    pub fn points(&self, tol: f64) -> Vec<([f64; 3], bool)> {
-        let mut out = Vec::new();
-        for m in &self.path.moves {
-            let cutting = m.kind != MoveKind::Rapid;
-            if m.arc.is_none() {
-                out.push(([m.to.x, m.to.y, m.to.z], cutting));
-                continue;
-            }
-            let chords = m.chords(tol);
-            let total: f64 = chords.iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
-            let mut run = 0.0;
-            for (a, b) in &chords {
-                run += (b.x - a.x).hypot(b.y - a.y);
-                let t = if total > 0.0 { run / total } else { 1.0 };
-                out.push(([b.x, b.y, m.from.z + (m.to.z - m.from.z) * t], cutting));
-            }
-        }
-        out
+    /// The path's points, each with the kind of move that ends there, arcs cut into chords within
+    /// `tol` (CamCraft's own 3-D chords, Z following a helix).
+    pub fn points(&self, tol: f64) -> Vec<([f64; 3], MoveKind)> {
+        self.path.moves.iter().flat_map(|m| m.segments3(tol).into_iter().map(move |(_, b)| ([b.x, b.y, b.z], m.kind))).collect()
     }
 
-    /// Lengths at feed and at rapid (mm), arcs measured on their chords.
+    /// Lengths at feed (plunges included) and at rapid (mm), arcs measured on their chords.
     pub fn lengths(&self) -> (f64, f64) {
         let (mut cut, mut rapid) = (0.0, 0.0);
-        let mut prev = self.path.start().map(|p| [p.x, p.y, p.z]);
-        for (p, cutting) in self.points(0.01) {
-            if let Some(q) = prev {
-                let d = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
-                if cutting { cut += d } else { rapid += d }
-            }
-            prev = Some(p);
+        for m in &self.path.moves {
+            let d: f64 = m.segments3(0.01).iter().map(|(a, b)| Vec3::new(a.x, a.y, a.z).dist(Vec3::new(b.x, b.y, b.z))).sum();
+            if m.kind == MoveKind::Rapid { rapid += d } else { cut += d }
         }
         (cut, rapid)
     }

@@ -22,8 +22,8 @@ fn cut() -> Cut {
 /// The bounds of the cutting points: [xmin, xmax, ymin, ymax, zmin].
 fn cut_bounds(path: &Toolpath) -> [f64; 5] {
     let mut b = [f64::MAX, f64::MIN, f64::MAX, f64::MIN, f64::MAX];
-    for (p, cutting) in path.points(0.01) {
-        if cutting && p[2] < cut().heights.top - 1e-6 {
+    for (p, kind) in path.points(0.01) {
+        if kind != MoveKind::Rapid && p[2] < cut().heights.top - 1e-6 {
             b = [b[0].min(p[0]), b[1].max(p[0]), b[2].min(p[1]), b[3].max(p[1]), b[4].min(p[2])];
         }
     }
