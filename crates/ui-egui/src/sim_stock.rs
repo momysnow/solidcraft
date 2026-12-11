@@ -8,16 +8,17 @@
 //! display step is dropped. The display step coarsens as the cut grows (`mesh::display_step`); a step
 //! change remeshes the whole cut once. The uncut box is rebuilt for the chunks that have no mesh.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::f64::consts::TAU;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc::Receiver, mpsc::TryRecvError};
 use std::time::Duration;
 
+use cad_geom::dexel::display;
+use cad_geom::rigid::Rigid3;
 use cad_values::Vec3;
 use serde_json::json;
-use solidcraft_engine::geom::{Mesh, prelude::*};
+use solidcraft_engine::geom::Mesh;
 use solidcraft_machining::dexel::Stock;
 use solidcraft_machining::mesh;
 
@@ -69,13 +70,13 @@ impl Surface {
     /// A chunk's surface, found on the worker thread that meshed it. The mesher shares vertices by index
     /// within a chunk, so its edges are matched by index.
     fn new(mesh: Mesh) -> Surface {
-        let edges = crease_edges(&mesh, |i, j| (i.min(j), i.max(j)));
+        let edges = creases(&mesh, |i, j| (i.min(j), i.max(j)));
         Surface { mesh, edges, serial: 0 }
     }
 
     /// The uncut box, whose quads do not share vertices: its edges are matched by where their ends are.
     fn by_position(mesh: Mesh) -> Surface {
-        let edges = crease_edges(&mesh, |i, j| position_pair(&mesh, i, j));
+        let edges = creases(&mesh, |i, j| position_pair(&mesh, i, j));
         Surface { mesh, edges, serial: 0 }
     }
 }
@@ -702,33 +703,11 @@ fn compute(work: &Work, step: u32) -> Batch {
     work.chunks.iter().take_while(|_| !work.cancel.load(Ordering::Relaxed)).map(|&c| (c, surface(c))).collect()
 }
 
-/// The edges where two faces meet at more than 30 degrees, as end points in the mesh's frame. `key`
-/// names an edge by its two vertices, so the same edge of both faces gets the same key. An edge with
-/// one face is a boundary and one with three or more is not a plain crease: neither is drawn.
-fn crease_edges<K: Eq + Hash>(mesh: &Mesh, key: impl Fn(u32, u32) -> K) -> Vec<[[f32; 3]; 2]> {
-    /// An edge's end points and the normals of the faces on it, up to two.
-    #[derive(Default)]
-    struct Side {
-        ends: [[f32; 3]; 2],
-        normals: [Option<Vec3>; 2],
-        more: bool,
-    }
-    let mut sides: HashMap<K, Side> = HashMap::new();
-    for &[i0, i1, i2] in &mesh.triangles {
-        let [Some(a), Some(b), Some(c)] = [i0, i1, i2].map(|i| mesh.positions.get(i as usize).copied()) else { continue };
-        // A degenerate triangle has no face to meet another along an edge.
-        let Some(normal) = (b - a).cross(c - a).normalized() else { continue };
-        for (i, j, p, q) in [(i0, i1, a, b), (i1, i2, b, c), (i2, i0, c, a)] {
-            let side = sides.entry(key(i, j)).or_insert_with(|| Side { ends: [p, q].map(Vec3::to_f32), ..Side::default() });
-            match side.normals {
-                [None, _] => side.normals = [Some(normal), None],
-                [first, None] => side.normals = [first, Some(normal)],
-                _ => side.more = true,
-            }
-        }
-    }
+/// The crease edges of a mesh (faces meeting at more than 30 degrees), as end points in the mesh's
+/// frame. `key` names an edge by its two vertices (see [`display::crease_edges`]).
+fn creases<K: Eq + Hash>(mesh: &Mesh, key: impl Fn(u32, u32) -> K) -> Vec<[[f32; 3]; 2]> {
     // shortcut: creases whose two faces are owned by neighbouring chunks are not found (a one-cell gap where a crease crosses a seam); join seam edges across chunks if it shows.
-    sides.into_values().filter(|s| !s.more && matches!(s.normals, [Some(n), Some(m)] if n.dot(m) < CREASE_COS)).map(|s| s.ends).collect()
+    display::crease_edges(mesh, key, CREASE_COS).into_iter().map(|e| e.map(Vec3::to_f32)).collect()
 }
 
 /// An edge of a mesh whose vertices are not shared by index: its two ends' coordinates, in order, so
@@ -740,80 +719,31 @@ fn position_pair(mesh: &Mesh, i: u32, j: u32) -> ([u64; 3], [u64; 3]) {
     if p <= q { (p, q) } else { (q, p) }
 }
 
-/// The work frame the stock is drawn in: its origin and X, Y, Z axes in the model.
+/// The work frame the stock is drawn in: the motion from it to the model.
 #[derive(Clone, Copy)]
-struct WorkFrame {
-    o: [f32; 3],
-    x: [f32; 3],
-    y: [f32; 3],
-    z: [f32; 3],
-}
+struct WorkFrame(Rigid3);
 
 impl WorkFrame {
     /// A point of the work frame, in the model.
     fn place(self, w: [f32; 3]) -> [f32; 3] {
-        let d = self.turn(w);
-        std::array::from_fn(|k| self.o[k] + d[k])
+        self.0.point(Vec3::from(w.map(f64::from))).to_f32()
     }
 
     /// A direction of the work frame, in the model.
     fn turn(self, w: [f32; 3]) -> [f32; 3] {
-        std::array::from_fn(|k| self.x[k] * w[0] + self.y[k] * w[1] + self.z[k] * w[2])
+        self.0.vector(Vec3::from(w.map(f64::from))).to_f32()
     }
 
-    fn bits(self) -> [[u32; 3]; 4] {
-        [self.o, self.x, self.y, self.z].map(|v| v.map(f32::to_bits))
+    fn bits(self) -> [[u64; 3]; 4] {
+        let Rigid3 { x, y, z, shift } = self.0;
+        [shift, x, y, z].map(|v| <[f64; 3]>::from(v).map(f64::to_bits))
     }
 }
 
 fn work_frame(state: &State) -> WorkFrame {
     let [o, x, y, z] = state.frame.unwrap_or([[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
-    WorkFrame { o, x, y, z }
-}
-
-/// A triangle's corners in the mesh's frame, each with the normal it shades with: the stored vertex
-/// normal while it is within 30 degrees of the face's own, else the face's, so a crease shades flat on
-/// each side instead of being smoothed across.
-fn shaded_corners(mesh: &Mesh, t: [u32; 3]) -> Option<[(Vec3, Vec3); 3]> {
-    let [i0, i1, i2] = t;
-    let [Some(pa), Some(pb), Some(pc)] = [i0, i1, i2].map(|i| mesh.positions.get(i as usize).copied()) else { return None };
-    let face = (pb - pa).cross(pc - pa).normalized();
-    let corner = |i: u32, p: Vec3| -> Option<(Vec3, Vec3)> {
-        let n = match (mesh.normals.get(i as usize).copied(), face) {
-            (Some(s), Some(f)) if s.dot(f) >= CREASE_COS => s,
-            (_, Some(f)) => f,
-            (s, None) => s?,
-        };
-        Some((p, n))
-    };
-    Some([corner(i0, pa)?, corner(i1, pb)?, corner(i2, pc)?])
-}
-
-/// The triangles of a cylinder of `diameter` and `length` along `axis` from `tip` (its base disc is at
-/// `tip`), as corners of (position, outward normal). Every triangle's winding agrees with its normals.
-fn cylinder(tip: Vec3, axis: Vec3, diameter: f64, length: f64) -> Vec<[(Vec3, Vec3); 3]> {
-    // The axis, and two unit vectors across it for the circles. (u, v, w) is right-handed.
-    let w = axis.normalized().unwrap_or(Vec3::Z);
-    let across = if w.x.abs() < 0.9 { Vec3::X } else { Vec3::Y };
-    let u = w.cross(across).normalized().unwrap_or(Vec3::X);
-    let v = w.cross(u);
-    let top = tip + w * length;
-    let r = diameter / 2.0;
-    let radial = |k: usize| {
-        let a = TAU * (k % TOOL_SIDES) as f64 / TOOL_SIDES as f64;
-        u * a.cos() + v * a.sin()
-    };
-    let mut tris: Vec<[(Vec3, Vec3); 3]> = Vec::with_capacity(TOOL_SIDES * 4);
-    for k in 0..TOOL_SIDES {
-        let (d0, d1) = (radial(k), radial(k + 1));
-        let (p0, p1) = (tip + d0 * r, tip + d1 * r);
-        let (q0, q1) = (top + d0 * r, top + d1 * r);
-        tris.push([(p0, d0), (p1, d1), (q1, d1)]);
-        tris.push([(p0, d0), (q1, d1), (q0, d0)]);
-        tris.push([(tip, -w), (p1, -w), (p0, -w)]);
-        tris.push([(top, w), (q0, w), (q1, w)]);
-    }
-    tris
+    let v = |a: [f32; 3]| Vec3::from(a.map(f64::from));
+    WorkFrame(Rigid3 { x: v(x), y: v(y), z: v(z), shift: v(o) })
 }
 
 /// The cutting tool at the playhead, in the work frame: the engine's pose there (its tip, and its axis
@@ -830,18 +760,14 @@ fn tool_triangles(app: &SolveApp) -> Vec<[(Vec3, Vec3); 3]> {
     if !view.tool {
         return Vec::new();
     }
-    let (tip, axis) = (Vec3::from(tip), Vec3::from(axis));
-    let along = |from: Vec3, d: f64| Vec3::new(from.x + axis.x * d, from.y + axis.y * d, from.z + axis.z * d);
-    let mut out = cylinder(tip, axis, tool.diameter, tool.flute_length);
+    let mut parts = vec![(tool.diameter, tool.flute_length)];
     if view.tool_part != ToolPart::Cutting {
-        let shank = (2.0 * tool.flute_length).max(25.0);
-        let base = along(tip, tool.flute_length);
-        out.extend(cylinder(base, axis, tool.diameter, shank));
+        parts.push((tool.diameter, (2.0 * tool.flute_length).max(25.0)));
         if view.tool_part == ToolPart::Holder {
-            out.extend(cylinder(along(base, shank), axis, (2.2 * tool.diameter).max(22.0), 40.0));
+            parts.push(((2.2 * tool.diameter).max(22.0), 40.0));
         }
     }
-    out
+    display::stacked_cylinders(Vec3::from(tip), Vec3::from(axis), &parts, TOOL_SIDES)
 }
 
 /// What the model scene keys on for the simulation: the stock's meshes and box (`generation`) and the
@@ -922,12 +848,11 @@ const MAX_PAINT_GROUPS: usize = 256;
 /// the model.
 fn surface_block(surface: &Surface, frame: WorkFrame, stock: PaletteIndex, edge: PaletteIndex, class: TriClass, paint: &Paint) -> Arc<BlockBytes> {
     let mut block = BlockBuilder::default();
-    block.reserve_triangles(surface.mesh.triangles.len());
-    for (k, &t) in surface.mesh.triangles.iter().enumerate() {
-        let Some(corners) = shaded_corners(&surface.mesh, t) else { continue };
+    let triangles = display::shaded_triangles(&surface.mesh, CREASE_COS);
+    block.reserve_triangles(triangles.len());
+    for (tag, corners) in triangles {
         let p = corners.map(|(p, _)| frame.place(p.to_f32()));
         let n = corners.map(|(_, n)| frame.turn(n.to_f32()));
-        let tag = surface.mesh.tri_face.get(k).copied().unwrap_or(0);
         block.triangle(p, n, paint.colour(tag, stock), class);
     }
     for e in &surface.edges {
@@ -1107,23 +1032,18 @@ fn draw_markers(sc: &mut GpuScene, app: &SolveApp, frame: WorkFrame, colour: [u8
     if view.spindle_direction && spindle != 0.0 {
         // A ring round the tool above its flutes, open at one end where an arrowhead points the way the
         // spindle turns: clockwise seen from above the tool for a positive speed.
-        let n = Vec3::from(axis);
-        let helper = if n.x.abs() < 0.9 { Vec3::new(1.0, 0.0, 0.0) } else { Vec3::new(0.0, 1.0, 0.0) };
-        let Some(u) = helper.cross(n).normalized() else { return };
-        let v = n.cross(u);
-        let (u, v) = ([u.x, u.y, u.z], [v.x, v.y, v.z]);
-        let r = tool.diameter * 0.9;
-        let top: [f64; 3] = std::array::from_fn(|k| tip[k] + axis[k] * tool.flute_length * 1.2);
-        let sign = if spindle > 0.0 { -1.0 } else { 1.0 };
-        let point = |a: f64| -> [f64; 3] { std::array::from_fn(|k| top[k] + r * (a.cos() * u[k] + sign * a.sin() * v[k])) };
-        let sweep = TAU * 0.8;
-        let steps = 24;
-        for s in 0..steps {
-            let (a0, a1) = (sweep * s as f64 / steps as f64, sweep * (s + 1) as f64 / steps as f64);
-            sc.line(at(point(a0)), at(point(a1)), c, 2.0, true);
+        let lift = tool.flute_length * 1.2;
+        let Some((ring, [head, back, outward])) =
+            display::spindle_ring(Vec3::from(tip), Vec3::from(axis), tool.diameter * 0.9, lift, spindle > 0.0, 24)
+        else {
+            return;
+        };
+        let at = |p: Vec3| frame.place(p.to_f32());
+        for pair in ring.windows(2) {
+            if let &[a, b] = pair {
+                sc.line(at(a), at(b), c, 2.0, true);
+            }
         }
-        let (head, back) = (point(sweep), point(sweep - 0.35));
-        let outward: [f64; 3] = std::array::from_fn(|k| back[k] + (head[k] - top[k]) * 0.25);
         sc.line(at(head), at(back), c, 2.0, true);
         sc.line(at(head), at(outward), c, 2.0, true);
     }
@@ -1297,19 +1217,5 @@ mod tests {
             assert!((speed_at(speed_level(speed)) - speed).abs() < 1e-9, "round trip at {speed}");
         }
         assert!((speed_at(0.5) - (MIN_SPEED * MAX_SPEED).sqrt()).abs() < 1e-9, "the middle is the geometric mean");
-    }
-
-    #[test]
-    fn every_face_of_the_tool_points_outward_on_any_axis() {
-        for axis in [Vec3::Z, -Vec3::Z, Vec3::X, Vec3::ZERO] {
-            let tris = cylinder(Vec3::new(1.0, 2.0, 3.0), axis, 6.0, 10.0);
-            assert_eq!(tris.len(), TOOL_SIDES * 4);
-            for [a, b, c] in tris {
-                let geometric = (b.0 - a.0).cross(c.0 - a.0);
-                for (_, n) in [a, b, c] {
-                    assert!(geometric.dot(n) > 0.0, "axis {axis:?}: a triangle faces against its normal");
-                }
-            }
-        }
     }
 }

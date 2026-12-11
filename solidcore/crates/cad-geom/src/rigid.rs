@@ -319,34 +319,31 @@ impl Rigid3 {
             .normalized()
             .filter(|z| z.is_finite())
             .ok_or(FrameRefused::ZNotADirection)?;
-        let x = match x {
-            Some(x) => {
-                let x = x
-                    .normalized()
-                    .filter(|x| x.is_finite())
-                    .ok_or(FrameRefused::XNotADirection)?;
-                if x.dot(z).abs() > 1e-6 {
-                    return Err(FrameRefused::XNotSquare);
-                }
-                x
+        let x = if let Some(x) = x {
+            let x = x
+                .normalized()
+                .filter(|x| x.is_finite())
+                .ok_or(FrameRefused::XNotADirection)?;
+            if x.dot(z).abs() > 1e-6 {
+                return Err(FrameRefused::XNotSquare);
             }
-            None => {
-                let near = 1.0 - 1e-9;
-                let x = if z.z.abs() > near || z.y.abs() > near {
-                    Vec3::X
-                } else if z.x.abs() > near {
-                    Vec3::new(0.0, z.x.signum(), 0.0)
-                } else {
-                    Vec3::Z
-                        .cross(z)
-                        .normalized()
-                        .ok_or(FrameRefused::ZNotADirection)?
-                };
-                // The snapped axes above are only nearly square to a nearly snapped `z`.
-                (x - z * x.dot(z))
+            x
+        } else {
+            let near = 1.0 - 1e-9;
+            let x = if z.z.abs() > near || z.y.abs() > near {
+                Vec3::X
+            } else if z.x.abs() > near {
+                Vec3::new(0.0, z.x.signum(), 0.0)
+            } else {
+                Vec3::Z
+                    .cross(z)
                     .normalized()
                     .ok_or(FrameRefused::ZNotADirection)?
-            }
+            };
+            // The snapped axes above are only nearly square to a nearly snapped `z`.
+            (x - z * x.dot(z))
+                .normalized()
+                .ok_or(FrameRefused::ZNotADirection)?
         };
         let y = z
             .cross(x)
@@ -362,7 +359,7 @@ impl Rigid3 {
     #[must_use]
     pub fn plane_regions(&self, plane: &Plane, regions: &[Region2]) -> Option<Vec<Region2>> {
         let facing = plane.normal().dot(self.z);
-        if !(facing.abs() > 1.0 - 1e-9) {
+        if facing.is_nan() || facing.abs() <= 1.0 - 1e-9 {
             return None;
         }
         let mirrored = facing < 0.0;

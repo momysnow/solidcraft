@@ -101,49 +101,7 @@ pub fn polyline(program: &Program, i: usize) -> Vec<[f64; 3]> {
     let (Some(m), Some(prev)) = (program.moves.get(i), i.checked_sub(1).and_then(|p| program.moves.get(p))) else { return Vec::new() };
     let (a, b) = (prev.tip, m.tip);
     let MoveKind::Arc { centre, normal, ccw, turns } = &m.kind else { return vec![a, b] };
-    let n_len = len(*normal);
-    if !(n_len > 0.0) {
-        return vec![a, b];
-    }
-    let n = [normal[0] / n_len, normal[1] / n_len, normal[2] / n_len];
-    // Radial vectors in the arc's plane, the axial part kept apart (a helix climbs along the normal).
-    let radial = |p: [f64; 3]| {
-        let d = sub(p, *centre);
-        let h = dot(d, n);
-        ([d[0] - h * n[0], d[1] - h * n[1], d[2] - h * n[2]], h)
-    };
-    let ((ra, ha), (rb, hb)) = (radial(a), radial(b));
-    let r = len(ra);
-    if !(r > 0.0) {
-        return vec![a, b];
-    }
-    let (ua, va) = ([ra[0] / r, ra[1] / r, ra[2] / r], cross(n, [ra[0] / r, ra[1] / r, ra[2] / r]));
-    // The angle from a to b about n, counter-clockwise, then taken the way the arc goes.
-    let angle_b = dot(rb, va).atan2(dot(rb, ua));
-    let mut sweep = angle_b;
-    if *ccw {
-        if sweep <= 0.0 {
-            sweep += std::f64::consts::TAU;
-        }
-    } else if sweep >= 0.0 {
-        sweep -= std::f64::consts::TAU;
-    }
-    // Start and end on one point: a full circle.
-    if len(sub(a, b)) < 1.0e-9 * r.max(1.0) && (hb - ha).abs() < 1.0e-9 {
-        sweep = if *ccw { std::f64::consts::TAU } else { -std::f64::consts::TAU };
-    }
-    let total = sweep + (f64::from(*turns) * std::f64::consts::TAU).copysign(sweep);
-    let steps = ((total.abs() / std::f64::consts::TAU * ARC_SEGMENTS as f64).ceil() as usize).clamp(2, 4096);
-    let mut out = Vec::with_capacity(steps + 1);
-    out.push(a);
-    for s in 1..steps {
-        let t = s as f64 / steps as f64;
-        let (c, sn) = ((total * t).cos(), (total * t).sin());
-        let h = ha + (hb - ha) * t;
-        out.push(std::array::from_fn(|k| centre[k] + r * (c * ua[k] + sn * va[k]) + h * n[k]));
-    }
-    out.push(b);
-    out
+    cad_geom::dexel::display::arc_points(a, b, *centre, *normal, *ccw, *turns, ARC_SEGMENTS)
 }
 
 /// The moves `[from, to)` a display mode draws: `cursor` moves are done, `total` are in the program, and

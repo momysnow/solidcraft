@@ -16,11 +16,11 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use cad_values::Vec3;
 
-use solidcraft_geom::Aabb3;
+use crate::Aabb3;
 
-use cad_geom::det as det_math;
+use crate::det as det_math;
 #[allow(unused_imports)]
-use solidcraft_geom::prelude::*;
+use crate::prelude::*;
 
 /// Arcs with more extra turns than this are refused (a `Move` can come from any source).
 pub const MAX_ARC_TURNS: u32 = 1000;
@@ -40,8 +40,11 @@ pub trait Sweep {
 /// A flat end mill: radius, flute length (cutting from the tip up the axis) and the tool axis.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FlatTool {
+    /// The tool's radius.
     pub radius: f64,
+    /// The flute length, from the tip up the axis.
     pub length: f64,
+    /// The tool axis, from the tip up.
     pub axis: Vec3,
 }
 
@@ -49,7 +52,13 @@ impl FlatTool {
     /// `None` unless the radius and length are positive and finite and the axis is not zero.
     pub fn new(radius: f64, length: f64, axis: Vec3) -> Option<FlatTool> {
         let axis = axis.normalized()?;
-        (radius.is_finite() && radius > 0.0 && length.is_finite() && length > 0.0).then_some(FlatTool { radius, length, axis })
+        (radius.is_finite() && radius > 0.0 && length.is_finite() && length > 0.0).then_some(
+            FlatTool {
+                radius,
+                length,
+                axis,
+            },
+        )
     }
 }
 
@@ -133,7 +142,10 @@ fn stadium_chord(o: Vec3, d: Vec3, q0: Vec3, q1: Vec3, r: f64, u: Vec3) -> Optio
         let f = seg * (1.0 / len);
         let n = u.cross(f);
         let w0 = o - q0;
-        if let (Some(a), Some(b)) = (linear_window(w0.dot(f), d.dot(f), 0.0, len), linear_window(w0.dot(n), d.dot(n), -r, r)) {
+        if let (Some(a), Some(b)) = (
+            linear_window(w0.dot(f), d.dot(f), 0.0, len),
+            linear_window(w0.dot(n), d.dot(n), -r, r),
+        ) {
             let lo = a.0.max(b.0);
             let hi = a.1.min(b.1);
             if lo < hi {
@@ -242,7 +254,13 @@ fn brent_min(f: &dyn Fn(f64) -> f64, ax: f64, bx: f64, tol: f64, max_eval: usize
 /// the XY plane. Its samples can miss a window narrower than one step, so a full crossing of a thin
 /// feature on an oblique path can be missed, not only a grazing sliver. It costs up to 16 plus
 /// 2 x 25 evaluations. NOT NOW: replace it with closed forms for oblique rays when 5-axis needs them.
-fn envelope(fib: &dyn Fn(f64) -> Option<(f64, f64)>, a: f64, b: f64, samples: usize, tol: f64) -> Option<(f64, f64)> {
+fn envelope(
+    fib: &dyn Fn(f64) -> Option<(f64, f64)>,
+    a: f64,
+    b: f64,
+    samples: usize,
+    tol: f64,
+) -> Option<(f64, f64)> {
     let x_of = |k: usize| a + (b - a) * (k as f64) / (samples as f64);
     let mut best_lo: Option<(usize, f64)> = None;
     let mut best_hi: Option<(usize, f64)> = None;
@@ -260,16 +278,31 @@ fn envelope(fib: &dyn Fn(f64) -> Option<(f64, f64)>, a: f64, b: f64, samples: us
     let (kh, vh) = best_hi?;
     let bracket = |k: usize| (x_of(k.saturating_sub(1)), x_of((k + 1).min(samples)));
     let (pl, ql) = bracket(kl);
-    let (_, lo_ref) = brent_min(&|x| fib(x).map_or(PENALTY, |(l, _)| l), pl, ql, tol, BRENT_EVALS);
+    let (_, lo_ref) = brent_min(
+        &|x| fib(x).map_or(PENALTY, |(l, _)| l),
+        pl,
+        ql,
+        tol,
+        BRENT_EVALS,
+    );
     let (ph, qh) = bracket(kh);
-    let (_, neg_hi_ref) = brent_min(&|x| fib(x).map_or(PENALTY, |(_, h)| -h), ph, qh, tol, BRENT_EVALS);
+    let (_, neg_hi_ref) = brent_min(
+        &|x| fib(x).map_or(PENALTY, |(_, h)| -h),
+        ph,
+        qh,
+        tol,
+        BRENT_EVALS,
+    );
     let lo = if lo_ref < vl { lo_ref } else { vl };
     let hi = if -neg_hi_ref > vh { -neg_hi_ref } else { vh };
     (lo <= hi).then_some((lo, hi))
 }
 
 fn swept_box(base: Aabb3, tool: &FlatTool) -> Aabb3 {
-    let shifted = Aabb3 { min: base.min + tool.axis * tool.length, max: base.max + tool.axis * tool.length };
+    let shifted = Aabb3 {
+        min: base.min + tool.axis * tool.length,
+        max: base.max + tool.axis * tool.length,
+    };
     base.union(&shifted).inflated(tool.radius)
 }
 
@@ -286,8 +319,11 @@ fn push_clipped(found: Option<(f64, f64)>, t_range: (f64, f64), out: &mut Vec<(f
 /// A flat end mill moving in a straight line from `from` to `to`, its axis fixed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LinearFixedAxis {
+    /// The tool tip at the start.
     pub from: Vec3,
+    /// The tool tip at the end.
     pub to: Vec3,
+    /// The tool.
     pub tool: FlatTool,
 }
 
@@ -450,7 +486,15 @@ impl ArcFixedAxis {
     /// The arc from `start` to `end` about `centre` in the plane with `normal`, counter-clockwise
     /// when `ccw`, plus `turns` extra full revolutions (at most [`MAX_ARC_TURNS`]). `None` for a
     /// degenerate arc or too many turns.
-    pub fn new(start: Vec3, end: Vec3, centre: Vec3, normal: Vec3, ccw: bool, turns: u32, tool: FlatTool) -> Option<ArcFixedAxis> {
+    pub fn new(
+        start: Vec3,
+        end: Vec3,
+        centre: Vec3,
+        normal: Vec3,
+        ccw: bool,
+        turns: u32,
+        tool: FlatTool,
+    ) -> Option<ArcFixedAxis> {
         if turns > MAX_ARC_TURNS {
             return None;
         }
@@ -477,7 +521,18 @@ impl ArcFixedAxis {
         let extra = TAU * f64::from(turns);
         let sweep = if ccw { base + extra } else { base - extra };
         let lift = n * (end - start).dot(n);
-        Some(ArcFixedAxis { centre, e1, e2, theta0: 0.0, r, sweep, lift, tool, axis_normal: n.dot(tool.axis).abs() > 1.0 - AXIS_EPS, normal: n })
+        Some(ArcFixedAxis {
+            centre,
+            e1,
+            e2,
+            theta0: 0.0,
+            r,
+            sweep,
+            lift,
+            tool,
+            axis_normal: n.dot(tool.axis).abs() > 1.0 - AXIS_EPS,
+            normal: n,
+        })
     }
 
     /// The arc's length, mm, its helix length: a lift along the normal counts.
@@ -540,7 +595,12 @@ impl ArcFixedAxis {
         let slope = w.dot(self.lift) / total;
         // Rounding leaves a tiny amplitude in a coordinate with no in-plane part: that is none.
         let amp = if amp < 1e-12 { 0.0 } else { amp };
-        Form { base: w.dot(self.centre), slope: if slope.abs() < 1e-12 { 0.0 } else { slope }, amp, phi }
+        Form {
+            base: w.dot(self.centre),
+            slope: if slope.abs() < 1e-12 { 0.0 } else { slope },
+            amp,
+            phi,
+        }
     }
 
     /// The form of the squared distance from `q` to the tip, in the plane perpendicular to the axis.
@@ -595,7 +655,16 @@ impl ArcFixedAxis {
                 let rad2 = r * r - dn * dn;
                 if rad2 <= 0.0 {
                     // The arc never comes within R of the ray: an empty band.
-                    out.push((Form { base: 0.0, slope: 0.0, amp: 0.0, phi: 0.0 }, 1.0, 0.0));
+                    out.push((
+                        Form {
+                            base: 0.0,
+                            slope: 0.0,
+                            amp: 0.0,
+                            phi: 0.0,
+                        },
+                        1.0,
+                        0.0,
+                    ));
                 } else {
                     let hw = rad2.sqrt();
                     let c = lateral.dot(o);
@@ -629,13 +698,15 @@ impl Sweep for ArcFixedAxis {
             self.r * (self.e1.z * self.e1.z + self.e2.z * self.e2.z).sqrt(),
         );
         let low: Aabb3 = [self.centre - ext, self.centre + ext].into_iter().collect();
-        let high: Aabb3 = [self.centre + self.lift - ext, self.centre + self.lift + ext].into_iter().collect();
+        let high: Aabb3 = [self.centre + self.lift - ext, self.centre + self.lift + ext]
+            .into_iter()
+            .collect();
         swept_box(low.union(&high), &self.tool)
     }
 
     fn ray(&self, o: Vec3, d: Vec3, t_range: (f64, f64), out: &mut Vec<(f64, f64)>) {
         let total = self.sweep.abs();
-        if !(total > 1e-12) || self.misses(o, d) {
+        if total.is_nan() || total <= 1e-12 || self.misses(o, d) {
             return;
         }
         // Pieces of at most a quarter turn, cut where each world coordinate of the tip peaks, so
@@ -657,7 +728,7 @@ impl Sweep for ArcFixedAxis {
                 self.feet(self.normal.cross(d), total, &mut pts);
             }
         }
-        pts.sort_by(|a, b| a.total_cmp(b));
+        pts.sort_by(f64::total_cmp);
         pts.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
         let constraints = self.constraints(o, d);
         let sign = self.sweep.signum();
@@ -665,7 +736,7 @@ impl Sweep for ArcFixedAxis {
         let fib = |u: f64| fiber(o, d, self.tip(u), &self.tool);
         let mut roots: Vec<f64> = Vec::new();
         for pair in pts.windows(2) {
-            let (a, b) = (pair[0], pair[1]);
+            let &[a, b] = pair else { continue };
             // The windows are exact: the breakpoints are every root of every constraint in the piece,
             // and each sub-interval between them is inside or outside by its midpoint.
             roots.clear();
@@ -679,10 +750,10 @@ impl Sweep for ArcFixedAxis {
             }
             roots.push(a);
             roots.push(b);
-            roots.sort_by(|x, y| x.total_cmp(y));
+            roots.sort_by(f64::total_cmp);
             roots.dedup_by(|x, y| (*x - *y).abs() < 1e-15);
             for seg in roots.windows(2) {
-                let (p, q) = (seg[0], seg[1]);
+                let &[p, q] = seg else { continue };
                 let mid = 0.5 * (p + q);
                 let inside = constraints.iter().all(|(f, lo, hi)| {
                     let g = f.value(sign, mid);

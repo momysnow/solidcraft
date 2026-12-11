@@ -128,7 +128,7 @@ fn default_resolution(min: Vec3, max: Vec3, budget: u64) -> std::result::Result<
         Some(need) => Err(SimError::Budget { need, budget }),
         None => Err(Stock::box_bytes(min, max, RESOLUTIONS[RESOLUTIONS.len() - 1])
             .err()
-            .unwrap_or_else(|| SimError::BadInput("no ray spacing fits this box".into()))),
+            .map_or_else(|| SimError::BadInput("no ray spacing fits this box".into()), SimError::from)),
     }
 }
 

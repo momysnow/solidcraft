@@ -9,10 +9,10 @@ use std::sync::Arc;
 
 use cad_values::Vec3;
 
-use crate::SimError;
-use crate::sweep::Sweep;
+use super::StockError;
+use super::sweep::Sweep;
 #[allow(unused_imports)]
-use solidcraft_geom::prelude::*;
+use crate::prelude::*;
 
 /// Rays per tile along each of the two perpendicular axes.
 pub const TILE: usize = 32;
@@ -27,22 +27,39 @@ const MAX_CELLS_PER_AXIS: f64 = (1u64 << 20) as f64;
 /// (or the stock face, 0) that made each end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Seg {
+    /// Where the material starts along the ray, from the stock's minimum.
     pub lo: f32,
+    /// Where the material ends along the ray, from the stock's minimum.
     pub hi: f32,
+    /// The tag of the move that made the start (0 for the stock's own face).
     pub lo_tag: u32,
+    /// The tag of the move that made the end (0 for the stock's own face).
     pub hi_tag: u32,
 }
 
 /// Rays of one tile in a compressed-rows layout: ray `r` owns `segs[start[r]..start[r + 1]]`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tile {
+    /// Where each ray's intervals start in `segs`, one more than the rays.
     pub start: Vec<u32>,
+    /// Every ray's material intervals, ray by ray.
     pub segs: Vec<Seg>,
 }
 
 impl Tile {
     fn uncut(rays: usize, lo: f32, hi: f32) -> Tile {
-        Tile { start: (0..=rays).map(|r| r as u32).collect(), segs: vec![Seg { lo, hi, lo_tag: 0, hi_tag: 0 }; rays] }
+        Tile {
+            start: (0..=rays).map(|r| r as u32).collect(),
+            segs: vec![
+                Seg {
+                    lo,
+                    hi,
+                    lo_tag: 0,
+                    hi_tag: 0
+                };
+                rays
+            ],
+        }
     }
 
     fn rays(&self) -> usize {
@@ -132,13 +149,20 @@ impl Clone for Stock {
 impl Stock {
     /// A solid box `min..max` with rays about `h` apart. Refused (not panicked) when `h` or the box
     /// is bad, or when the memory estimate is over `budget_bytes`.
-    pub fn new_box(min: Vec3, max: Vec3, h: f64, budget_bytes: u64) -> Result<Stock, SimError> {
+    pub fn new_box(min: Vec3, max: Vec3, h: f64, budget_bytes: u64) -> Result<Stock, StockError> {
         let layout = BoxLayout::new(min, max, h)?;
         if layout.need > budget_bytes {
-            return Err(SimError::Budget { need: layout.need, budget: budget_bytes });
+            return Err(StockError::Budget {
+                need: layout.need,
+                budget: budget_bytes,
+            });
         }
         let (lo, hi, n) = (layout.lo, layout.hi, layout.n);
-        let grids = [build_grid(0, &n, &lo, &hi), build_grid(1, &n, &lo, &hi), build_grid(2, &n, &lo, &hi)];
+        let grids = [
+            build_grid(0, &n, &lo, &hi),
+            build_grid(1, &n, &lo, &hi),
+            build_grid(2, &n, &lo, &hi),
+        ];
         Ok(Stock {
             min: lo,
             max: hi,
@@ -197,7 +221,11 @@ impl Stock {
         let mut total = 0u64;
         for (g, grid) in self.grids.iter().enumerate() {
             for (i, tile) in grid.tiles.iter().enumerate() {
-                let shared = base.grids.get(g).and_then(|bg| bg.tiles.get(i)).is_some_and(|bt| Arc::ptr_eq(bt, tile));
+                let shared = base
+                    .grids
+                    .get(g)
+                    .and_then(|bg| bg.tiles.get(i))
+                    .is_some_and(|bt| Arc::ptr_eq(bt, tile));
                 if !shared {
                     total = total.saturating_add(tile_bytes(tile));
                 }
@@ -208,13 +236,14 @@ impl Stock {
 
     /// Bytes a box of `min..max` at ray spacing `h` takes, before any cut: what [`Stock::new_box`]
     /// checks against its budget, so a caller can pick `h` without building the stock.
-    pub fn box_bytes(min: Vec3, max: Vec3, h: f64) -> Result<u64, SimError> {
+    pub fn box_bytes(min: Vec3, max: Vec3, h: f64) -> Result<u64, StockError> {
         BoxLayout::new(min, max, h).map(|l| l.need)
     }
 
     /// Cuts the stock with a sweep. Only rays the sweep can reach are visited. `tag` is recorded on
     /// the new ends (use move index plus one). On error the stock is unchanged.
-    pub fn apply(&mut self, sweep: &dyn Sweep, tag: u32) -> Result<(), SimError> {
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
+    pub fn apply(&mut self, sweep: &dyn Sweep, tag: u32) -> Result<(), StockError> {
         let b = sweep.bounds();
         if b.is_empty() {
             return Ok(());
@@ -222,19 +251,25 @@ impl Stock {
         let bmin: [f64; 3] = b.min.into();
         let bmax: [f64; 3] = b.max.into();
         if !(bmin.iter().chain(bmax.iter()).all(|x| x.is_finite())) {
-            return Err(SimError::BadInput("sweep bounds are not finite".into()));
+            return Err(StockError::BadInput("sweep bounds are not finite".into()));
         }
         let mut staged: Vec<(usize, usize, Tile)> = Vec::new();
         let mut out: Vec<(f64, f64)> = Vec::new();
         for a in 0..3 {
             let (u, v) = ((a + 1) % 3, (a + 2) % 3);
-            let Some((iu0, iu1)) = self.index_range(u, bmin[u], bmax[u]) else { continue };
-            let Some((iv0, iv1)) = self.index_range(v, bmin[v], bmax[v]) else { continue };
+            let Some((iu0, iu1)) = self.index_range(u, bmin[u], bmax[u]) else {
+                continue;
+            };
+            let Some((iv0, iv1)) = self.index_range(v, bmin[v], bmax[v]) else {
+                continue;
+            };
             for tv in (iv0 / TILE)..=(iv1 / TILE) {
                 for tu in (iu0 / TILE)..=(iu1 / TILE) {
                     let grid = &self.grids[a];
                     let tidx = tv * grid.tu + tu;
-                    let Some(tile) = grid.tiles.get(tidx) else { continue };
+                    let Some(tile) = grid.tiles.get(tidx) else {
+                        continue;
+                    };
                     let w = TILE.min(grid.nu - tu * TILE);
                     let h = TILE.min(grid.nv - tv * TILE);
                     let mut cuts: Vec<(usize, Vec<(f64, f64)>)> = Vec::new();
@@ -256,7 +291,12 @@ impl Stock {
                                 *x = 1.0;
                             }
                             out.clear();
-                            sweep.ray(Vec3::from(o), Vec3::from(d), (self.min[a], self.max[a]), &mut out);
+                            sweep.ray(
+                                Vec3::from(o),
+                                Vec3::from(d),
+                                (self.min[a], self.max[a]),
+                                &mut out,
+                            );
                             // Stored coordinates are relative to the stock's minimum on each axis.
                             let base = self.min[a];
                             // A cut that is empty once stored as f32 is skipped: it would split nothing.
@@ -293,7 +333,10 @@ impl Stock {
         }
         let used = self.used.saturating_add(added).saturating_sub(removed);
         if used > self.budget {
-            return Err(SimError::Budget { need: used, budget: self.budget });
+            return Err(StockError::Budget {
+                need: used,
+                budget: self.budget,
+            });
         }
         for (a, tidx, tile) in staged {
             if let Some(slot) = self.grids[a].tiles.get_mut(tidx) {
@@ -310,9 +353,9 @@ impl Stock {
         }
         self.used = used;
         // The chunks that hold the nodes this sweep's box covers are dirty (see mesh::chunks_for_nodes).
-        let counts = crate::mesh::chunk_counts(&*self);
+        let counts = super::mesh::chunk_counts(&*self);
         if let Some((lo, hi)) = self.node_box(bmin, bmax) {
-            let chunks = crate::mesh::chunks_for_nodes(lo, hi, counts);
+            let chunks = super::mesh::chunks_for_nodes(lo, hi, counts);
             for c in chunks {
                 let fresh = self.touched.insert(c);
                 self.dirty.insert(c);
@@ -330,7 +373,7 @@ impl Stock {
     /// Cuts several pieces of one move under one tag, all or nothing: on an error the stock is as it
     /// was before the call. One piece is atomic already; more are applied to a copy, which replaces
     /// the stock only once every piece has gone through.
-    pub fn apply_all(&mut self, pieces: &[&dyn Sweep], tag: u32) -> Result<(), SimError> {
+    pub fn apply_all(&mut self, pieces: &[&dyn Sweep], tag: u32) -> Result<(), StockError> {
         if pieces.len() <= 1 {
             for p in pieces {
                 self.apply(*p, tag)?;
@@ -363,8 +406,11 @@ impl Stock {
 
     /// The inclusive node range, per axis, of the world box `lo..=hi`, clamped to the lattice's
     /// `-1..=n`; `None` when the box holds no node.
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
     fn node_box(&self, lo: [f64; 3], hi: [f64; 3]) -> Option<([i64; 3], [i64; 3])> {
-        let spans: [Option<(i64, i64)>; 3] = std::array::from_fn(|k| node_span(self.min[k], self.cell[k], self.n[k] as i64, lo[k], hi[k]));
+        let spans: [Option<(i64, i64)>; 3] = std::array::from_fn(|k| {
+            node_span(self.min[k], self.cell[k], self.n[k] as i64, lo[k], hi[k])
+        });
         if spans.iter().any(Option::is_none) {
             return None;
         }
@@ -381,8 +427,9 @@ impl Stock {
     /// Material volume in mm^3, the cheap midpoint estimate: the average of the three grids (each is
     /// the sum of its ray lengths times its cell area). A wall that lies on a ray row loses half a row
     /// per wall, so the error is bounded by about one cell size times the wall area, and it falls as
-    /// the cell size falls. [`crate::mesh::mesh_volume`] is the same quantity from the surface, which
+    /// the cell size falls. [`super::mesh::mesh_volume`] is the same quantity from the surface, which
     /// rounds sharp edges by up to a cell instead.
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
     pub fn volume(&self) -> f64 {
         let mut total = 0.0;
         for (a, grid) in self.grids.iter().enumerate() {
@@ -436,7 +483,11 @@ impl Stock {
 
     /// Total number of material intervals over all rays.
     pub fn segments(&self) -> usize {
-        self.grids.iter().flat_map(|g| g.tiles.iter()).map(|t| t.segs.len()).sum()
+        self.grids
+            .iter()
+            .flat_map(|g| g.tiles.iter())
+            .map(|t| t.segs.len())
+            .sum()
     }
 
     /// The box's minimum and maximum corners, in the stored frame.
@@ -461,8 +512,13 @@ impl Stock {
         let mut votes = 0;
         for a in 0..3 {
             let (u, v) = ((a + 1) % 3, (a + 2) % 3);
-            let (Some(&nu), Some(&nv), Some(&na)) = (node.get(u), node.get(v), node.get(a)) else { continue };
-            if real(nu, self.n_of(u)) && real(nv, self.n_of(v)) && self.contains(a, nu as usize, nv as usize, self.pos(a, na)) {
+            let (Some(&nu), Some(&nv), Some(&na)) = (node.get(u), node.get(v), node.get(a)) else {
+                continue;
+            };
+            if real(nu, self.n_of(u))
+                && real(nv, self.n_of(v))
+                && self.contains(a, nu as usize, nv as usize, self.pos(a, na))
+            {
                 votes += 1;
             }
         }
@@ -471,10 +527,14 @@ impl Stock {
 
     /// The material boundary the edge from `lower` along `axis` crosses: the first ray end inside
     /// the edge, or the middle of the edge when the ray has none (the surface is then approximate).
+    #[allow(clippy::indexing_slicing)] // `axis` is below 3 once `lower.get(axis)` succeeds
     pub(crate) fn edge_crossing(&self, axis: usize, lower: [i64; 3]) -> Option<Vec3> {
         let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
         let (nu, nv, na) = (*lower.get(u)?, *lower.get(v)?, *lower.get(axis)?);
-        let (t0, t1) = (self.rel(axis, self.pos(axis, na)), self.rel(axis, self.pos(axis, na + 1)));
+        let (t0, t1) = (
+            self.rel(axis, self.pos(axis, na)),
+            self.rel(axis, self.pos(axis, na + 1)),
+        );
         let best = self.nearest_end(axis, lower)?.map(|(b, _)| b);
         let t = self.min[axis] + best.unwrap_or(0.5 * (t0 + t1));
         let mut p = [0.0f64; 3];
@@ -493,18 +553,24 @@ impl Stock {
     /// The tag of the ray end at the crossing of the edge from `lower` along `axis`: the move that made
     /// that piece of surface plus one, 0 for the stock's own faces and for an edge with no ray end.
     pub(crate) fn edge_crossing_tag(&self, axis: usize, lower: [i64; 3]) -> u32 {
-        self.nearest_end(axis, lower).flatten().map_or(0, |(_, tag)| tag)
+        self.nearest_end(axis, lower)
+            .flatten()
+            .map_or(0, |(_, tag)| tag)
     }
 
     /// The first ray end, with its tag, on the edge from `lower` along `axis` (relative to the stock's
     /// minimum): `None` for an edge off the lattice, `Some(None)` for one whose ray has no end on it.
+    #[allow(clippy::option_option)] // off the lattice and no end on the edge are different answers
     fn nearest_end(&self, axis: usize, lower: [i64; 3]) -> Option<Option<(f64, u32)>> {
         let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
         let (nu, nv, na) = (*lower.get(u)?, *lower.get(v)?, *lower.get(axis)?);
         if !(real(nu, self.n_of(u)) && real(nv, self.n_of(v))) {
             return None;
         }
-        let (t0, t1) = (self.rel(axis, self.pos(axis, na)), self.rel(axis, self.pos(axis, na + 1)));
+        let (t0, t1) = (
+            self.rel(axis, self.pos(axis, na)),
+            self.rel(axis, self.pos(axis, na + 1)),
+        );
         let mut best: Option<(f64, u32)> = None;
         for s in self.ray_segs(axis, nu as usize, nv as usize) {
             for (b, tag) in [(f64::from(s.lo), s.lo_tag), (f64::from(s.hi), s.hi_tag)] {
@@ -527,28 +593,37 @@ impl Stock {
 
     fn contains(&self, axis: usize, iu: usize, iv: usize, t: f64) -> bool {
         let t = self.rel(axis, t);
-        self.ray_segs(axis, iu, iv).iter().any(|s| f64::from(s.lo) <= t && t <= f64::from(s.hi))
+        self.ray_segs(axis, iu, iv)
+            .iter()
+            .any(|s| f64::from(s.lo) <= t && t <= f64::from(s.hi))
     }
 
     fn ray_segs(&self, axis: usize, iu: usize, iv: usize) -> &[Seg] {
-        let Some(grid) = self.grids.get(axis) else { return &[] };
+        let Some(grid) = self.grids.get(axis) else {
+            return &[];
+        };
         if iu >= grid.nu || iv >= grid.nv {
             return &[];
         }
         let (tu, tv) = (iu / TILE, iv / TILE);
-        let Some(tile) = grid.tiles.get(tv * grid.tu + tu) else { return &[] };
+        let Some(tile) = grid.tiles.get(tv * grid.tu + tu) else {
+            return &[];
+        };
         let w = TILE.min(grid.nu - tu * TILE);
         tile.ray((iv % TILE) * w + iu % TILE)
     }
 
     /// Inclusive range of ray indices along `k` whose rays reach `lo..=hi` (with half a cell of
     /// slack), or `None` when there are none.
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
     fn index_range(&self, k: usize, lo: f64, hi: f64) -> Option<(usize, usize)> {
         let cell = self.cell[k];
         let half = 0.5 * cell;
         let base = self.min[k] + half;
         let a = ((lo - half - base) / cell).ceil().max(0.0);
-        let b = ((hi + half - base) / cell).floor().min((self.n[k] as f64) - 1.0);
+        let b = ((hi + half - base) / cell)
+            .floor()
+            .min((self.n[k] as f64) - 1.0);
         if !(a.is_finite() && b.is_finite()) || a > b {
             return None;
         }
@@ -581,9 +656,12 @@ struct BoxLayout {
 }
 
 impl BoxLayout {
-    fn new(min: Vec3, max: Vec3, h: f64) -> Result<BoxLayout, SimError> {
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
+    fn new(min: Vec3, max: Vec3, h: f64) -> Result<BoxLayout, StockError> {
         if !h.is_finite() || h <= 0.0 {
-            return Err(SimError::BadInput("cell size must be positive and finite".into()));
+            return Err(StockError::BadInput(
+                "cell size must be positive and finite".into(),
+            ));
         }
         let lo: [f64; 3] = min.into();
         let hi: [f64; 3] = max.into();
@@ -591,12 +669,20 @@ impl BoxLayout {
         let mut cell = [0.0f64; 3];
         for (k, n_k) in n.iter_mut().enumerate() {
             let (a, b) = (lo[k], hi[k]);
-            if !(a.is_finite() && b.is_finite()) || a >= b || a.abs() > MAX_ABS_COORD || b.abs() > MAX_ABS_COORD {
-                return Err(SimError::BadInput("stock box must be finite, non-empty and within 100 m".into()));
+            if !(a.is_finite() && b.is_finite())
+                || a >= b
+                || a.abs() > MAX_ABS_COORD
+                || b.abs() > MAX_ABS_COORD
+            {
+                return Err(StockError::BadInput(
+                    "stock box must be finite, non-empty and within 100 m".into(),
+                ));
             }
             let cells = ((b - a) / h).ceil();
             if !(1.0..=MAX_CELLS_PER_AXIS).contains(&cells) {
-                return Err(SimError::BadInput("stock has too many cells along an axis".into()));
+                return Err(StockError::BadInput(
+                    "stock has too many cells along an axis".into(),
+                ));
             }
             *n_k = cells as usize;
             if let Some(c) = cell.get_mut(k) {
@@ -609,9 +695,17 @@ impl BoxLayout {
             let rays = (nu as u64).saturating_mul(nv as u64);
             // The per-ray estimate, plus the start sentinel of each tile (4 bytes).
             let tiles = (nu.div_ceil(TILE) as u64).saturating_mul(nv.div_ceil(TILE) as u64);
-            need = need.saturating_add(rays.saturating_mul(BYTES_PER_RAY)).saturating_add(tiles.saturating_mul(4));
+            need = need
+                .saturating_add(rays.saturating_mul(BYTES_PER_RAY))
+                .saturating_add(tiles.saturating_mul(4));
         }
-        Ok(BoxLayout { lo, hi, n, cell, need })
+        Ok(BoxLayout {
+            lo,
+            hi,
+            n,
+            cell,
+            need,
+        })
     }
 }
 
@@ -632,28 +726,36 @@ fn build_grid(axis: usize, n: &[usize; 3], lo: &[f64; 3], hi: &[f64; 3]) -> Grid
         for tui in 0..tu {
             let w = TILE.min(nu - tui * TILE);
             let h = TILE.min(nv - tvi * TILE);
-            let tile = match cache.iter().find(|(k, _)| *k == (w, h)) {
-                Some((_, t)) => Arc::clone(t),
-                None => {
-                    let t = Arc::new(Tile::uncut(w * h, a_lo, a_hi));
-                    cache.push(((w, h), Arc::clone(&t)));
-                    t
-                }
+            let tile = if let Some((_, t)) = cache.iter().find(|(k, _)| *k == (w, h)) {
+                Arc::clone(t)
+            } else {
+                let t = Arc::new(Tile::uncut(w * h, a_lo, a_hi));
+                cache.push(((w, h), Arc::clone(&t)));
+                t
             };
             tiles.push(tile);
         }
     }
     let len = tiles.iter().map(|t| tile_len(t)).sum();
-    Grid { nu, nv, tu, tiles, len }
+    Grid {
+        nu,
+        nv,
+        tu,
+        tiles,
+        len,
+    }
 }
 
 /// Sum of the ray lengths of one tile, in stored units.
 fn tile_len(tile: &Tile) -> f64 {
-    tile.segs.iter().map(|s| f64::from(s.hi) - f64::from(s.lo)).sum()
+    tile.segs
+        .iter()
+        .map(|s| f64::from(s.hi) - f64::from(s.lo))
+        .sum()
 }
 
 /// The tile's rays after the cuts: each cut ray is rebuilt, the others are copied.
-fn rebuild(old: &Tile, cuts: &[(usize, Vec<(f64, f64)>)], tag: u32) -> Result<Tile, SimError> {
+fn rebuild(old: &Tile, cuts: &[(usize, Vec<(f64, f64)>)], tag: u32) -> Result<Tile, StockError> {
     let rays = old.rays();
     let mut start = Vec::with_capacity(rays + 1);
     let mut segs = Vec::with_capacity(old.segs.len());
@@ -670,7 +772,9 @@ fn rebuild(old: &Tile, cuts: &[(usize, Vec<(f64, f64)>)], tag: u32) -> Result<Ti
             None => segs.extend_from_slice(old.ray(r)),
         }
         if segs.len() - base > MAX_SEGS_PER_RAY {
-            return Err(SimError::SegmentCap { max: MAX_SEGS_PER_RAY });
+            return Err(StockError::SegmentCap {
+                max: MAX_SEGS_PER_RAY,
+            });
         }
     }
     start.push(index_u32(segs.len())?);
@@ -680,8 +784,8 @@ fn rebuild(old: &Tile, cuts: &[(usize, Vec<(f64, f64)>)], tag: u32) -> Result<Ti
     Ok(Tile { start, segs })
 }
 
-fn index_u32(x: usize) -> Result<u32, SimError> {
-    u32::try_from(x).map_err(|_| SimError::BadInput("stock has too many segments".into()))
+fn index_u32(x: usize) -> Result<u32, StockError> {
+    u32::try_from(x).map_err(|_| StockError::BadInput("stock has too many segments".into()))
 }
 
 /// Removes the cut intervals from one ray's material, tagging the new ends with `tag`.
@@ -724,10 +828,15 @@ fn subtract(old: &[Seg], cuts: &mut [(f64, f64)], tag: u32, out: &mut Vec<Seg>) 
 
 fn push_seg(out: &mut Vec<Seg>, lo: f32, hi: f32, lo_tag: u32, hi_tag: u32) {
     if hi > lo {
-        out.push(Seg { lo, hi, lo_tag, hi_tag });
+        out.push(Seg {
+            lo,
+            hi,
+            lo_tag,
+            hi_tag,
+        });
     }
 }
 
 #[cfg(test)]
-#[path = "dexel_tests.rs"]
+#[path = "stock_tests.rs"]
 mod tests;

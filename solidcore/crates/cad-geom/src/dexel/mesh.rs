@@ -24,12 +24,16 @@ use std::collections::HashMap;
 
 use cad_values::Vec3;
 
-use solidcraft_geom::Mesh;
+use cad_mesh::Mesh;
 
-use crate::dexel::Stock;
+use super::stock::Stock;
 #[allow(unused_imports)]
-use solidcraft_geom::prelude::*;
+use crate::prelude::*;
 
+/// A boundary crossing: its point and the surface normal there.
+type Crossing = (Vec3, Vec3);
+
+/// Cells along each axis of one mesh chunk.
 pub const CHUNK: i64 = 32;
 /// The lowest lower node the mesher walks. Nodes below it are taken as air: the stock never has
 /// material there, and a general lattice must keep its material above it.
@@ -38,8 +42,11 @@ const LOWEST: i64 = -2;
 /// What the mesher needs of a lattice: its cell counts, which nodes are material, and where each
 /// sign-changing edge crosses the boundary. Node indices run from `-1` to `n` on each axis.
 pub trait Lattice {
+    /// The cells along each axis.
     fn cell_counts(&self) -> [i64; 3];
+    /// Whether a node is material.
     fn inside(&self, node: [i64; 3]) -> bool;
+    /// Where the edge from `lower` along `axis` crosses the boundary, when its ends differ.
     fn crossing(&self, axis: usize, lower: [i64; 3]) -> Option<Vec3>;
 
     /// The coordinate of lattice node `i` along `axis`. Crossings sit on the node positions across
@@ -80,7 +87,8 @@ impl Lattice for Stock {
 
 /// Chunks along each axis: the nodes run from `-1` to `n`, so `n + 2` of them.
 pub(crate) fn chunk_counts<L: Lattice>(lat: &L) -> [i64; 3] {
-    lat.cell_counts().map(|x| (x - LOWEST + 1 + CHUNK - 1) / CHUNK)
+    lat.cell_counts()
+        .map(|x| (x - LOWEST + 1 + CHUNK - 1) / CHUNK)
 }
 
 /// The whole closed surface of the cut stock, one mesh per non-empty chunk, in chunk order. Untouched
@@ -139,11 +147,19 @@ pub fn chunk_mesh_lod(stock: &Stock, idx: [usize; 3], step: u32) -> Option<Mesh>
     let c = idx.map(|x| x as i64);
     let n = stock.cell_counts().map(|x| x as i64);
     let counts = n.map(|x| (x + step - 1) / step);
-    chunk_mesh_of(&Strided { stock, step, counts }, c)
+    chunk_mesh_of(
+        &Strided {
+            stock,
+            step,
+            counts,
+        },
+        c,
+    )
 }
 
 /// Whether a cut reached display chunk `idx` at `step`: where it did not, the chunk is the uncut box
 /// and [`chunk_mesh_lod`] has no mesh; where it did, no mesh means the cut took all of it.
+#[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
 pub fn display_reached(stock: &Stock, idx: [usize; 3], step: u32) -> bool {
     let step = i64::from(step.clamp(1, 8));
     if step == 1 {
@@ -151,7 +167,9 @@ pub fn display_reached(stock: &Stock, idx: [usize; 3], step: u32) -> bool {
     }
     let c = idx.map(|x| x as i64);
     // Fine chunks that the coarse chunk's nodes can reach, with one chunk of margin either side.
-    stock.touched_chunks().into_iter().any(|t| (0..3).all(|k| (t[k] as i64) + 1 >= c[k] * step && (t[k] as i64) <= (c[k] + 1) * step))
+    stock.touched_chunks().into_iter().any(|t| {
+        (0..3).all(|k| (t[k] as i64) + 1 >= c[k] * step && (t[k] as i64) <= (c[k] + 1) * step)
+    })
 }
 
 /// A lattice sampled every `step` nodes: coarse node `k` is fine node `k * step`, and a coarse edge
@@ -171,7 +189,11 @@ impl Lattice for Strided<'_> {
         Lattice::inside(self.stock, node.map(|k| k * self.step))
     }
 
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
     fn crossing(&self, axis: usize, lower: [i64; 3]) -> Option<Vec3> {
+        if axis > 2 {
+            return None;
+        }
         let base = lower.map(|k| k * self.step);
         let at = |i: i64| {
             let mut p = base;
@@ -186,13 +208,21 @@ impl Lattice for Strided<'_> {
         }
         // The coarse edge's ends differ, so a fine edge between them changes; the middle is a fallback.
         let mid = |k: usize| {
-            let (a, b) = (self.stock.pos(k, base[k]), self.stock.pos(k, base[k] + if k == axis { self.step } else { 0 }));
+            let (a, b) = (
+                self.stock.pos(k, base[k]),
+                self.stock
+                    .pos(k, base[k] + if k == axis { self.step } else { 0 }),
+            );
             0.5 * (a + b)
         };
         Some(Vec3::new(mid(0), mid(1), mid(2)))
     }
 
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
     fn crossing_tag(&self, axis: usize, lower: [i64; 3]) -> u32 {
+        if axis > 2 {
+            return 0;
+        }
         let base = lower.map(|k| k * self.step);
         // The fine edge `crossing` takes the point from.
         (0..self.step)
@@ -232,12 +262,18 @@ pub fn display_step(touched: usize) -> u32 {
 pub fn display_counts(stock: &Stock, step: u32) -> [usize; 3] {
     let step = i64::from(step.clamp(1, 8));
     let counts = stock.cell_counts().map(|x| (x as i64 + step - 1) / step);
-    chunk_counts(&Strided { stock, step, counts }).map(|c| c.max(0) as usize)
+    chunk_counts(&Strided {
+        stock,
+        step,
+        counts,
+    })
+    .map(|c| c.max(0) as usize)
 }
 
 /// The display chunks at `step` whose mesh a change to fine chunk `fine` can alter. At step 1 that is
 /// the chunk itself: the stock already marks the neighbours a cut can change. A display chunk spans
 /// `step` fine ones, so at a coarser step the chunks within two of `fine / step` either side are taken.
+#[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
 pub fn display_chunks_for(fine: [usize; 3], step: u32, counts: [usize; 3]) -> Vec<[usize; 3]> {
     if step <= 1 {
         return vec![fine];
@@ -262,6 +298,7 @@ pub fn display_chunks_for(fine: [usize; 3], step: u32, counts: [usize; 3]) -> Ve
 /// Each face is cut into one quad per display chunk, so a chunk with its own surface (see
 /// [`chunk_mesh_lod`]) leaves its part of the box open, as the design note of [`chunk_mesh`] says. A
 /// quad belongs to the chunk that owns its edge, so a chunk's box faces are the ones its mesh draws.
+#[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
 pub fn box_faces(stock: &Stock, step: u32, covered: impl Fn([usize; 3]) -> bool) -> Mesh {
     let step = step.clamp(1, 8);
     let s = i64::from(step);
@@ -295,10 +332,17 @@ pub fn box_faces(stock: &Stock, step: u32, covered: impl Fn([usize; 3]) -> bool)
                     if covered(idx) {
                         continue;
                     }
-                    let (Some((ul0, ul1)), Some((vl0, vl1))) = (span(cu, last[0]), span(cv, last[1])) else { continue };
+                    let (Some((ul0, ul1)), Some((vl0, vl1))) =
+                        (span(cu, last[0]), span(cv, last[1]))
+                    else {
+                        continue;
+                    };
                     let at = |k: usize, from: i64, to: i64| {
                         let stride = s as f64 * cell[k];
-                        (lo[k] + from as f64 * stride, (lo[k] + (to + 1) as f64 * stride).min(hi[k]))
+                        (
+                            lo[k] + from as f64 * stride,
+                            (lo[k] + (to + 1) as f64 * stride).min(hi[k]),
+                        )
                     };
                     let (u0, u1) = at(u, ul0, ul1);
                     let (v0, v1) = at(v, vl0, vl1);
@@ -311,18 +355,30 @@ pub fn box_faces(stock: &Stock, step: u32, covered: impl Fn([usize; 3]) -> bool)
                     });
                     let mut nrm = [0.0f64; 3];
                     nrm[a] = sign;
-                    let Ok(base) = u32::try_from(positions.len()) else { continue };
+                    let Ok(base) = u32::try_from(positions.len()) else {
+                        continue;
+                    };
                     positions.extend(corners);
                     normals.extend([Vec3::from(nrm); 4]);
                     // Counter-clockwise seen from outside: the (u, v) order of the corners gives +a.
-                    let quad = if low { [[0, 2, 1], [0, 3, 2]] } else { [[0, 1, 2], [0, 2, 3]] };
+                    let quad = if low {
+                        [[0, 2, 1], [0, 3, 2]]
+                    } else {
+                        [[0, 1, 2], [0, 2, 3]]
+                    };
                     triangles.extend(quad.map(|t| t.map(|i| base + i)));
                 }
             }
         }
     }
     let tri_face = vec![0u32; triangles.len()];
-    Mesh { positions, normals, triangles, tri_face, ..Mesh::default() }
+    Mesh {
+        positions,
+        normals,
+        triangles,
+        tri_face,
+        ..Mesh::default()
+    }
 }
 
 /// The chunks whose surface may have changed since the last [`Stock::clear_dirty`]: each once. A cut
@@ -336,6 +392,7 @@ pub fn dirty_chunks(stock: &Stock) -> Vec<[usize; 3]> {
 /// two nodes either side. A chunk of first lower node `first` reads the nodes `first - 2` to
 /// `first + CHUNK + 1`, so a node affects the chunks whose window holds it. `counts` are the chunk
 /// counts of the lattice; the result is clipped to them.
+#[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
 pub(crate) fn chunks_for_nodes(lo: [i64; 3], hi: [i64; 3], counts: [i64; 3]) -> Vec<[usize; 3]> {
     let per_axis: [Vec<i64>; 3] = std::array::from_fn(|k| {
         // Chunk c reads nodes [CHUNK * c + LOWEST - 2, CHUNK * c + LOWEST + CHUNK + 1].
@@ -362,7 +419,18 @@ pub(crate) fn chunks_for_nodes(lo: [i64; 3], hi: [i64; 3], counts: [i64; 3]) -> 
 /// [`Stock::volume`]: its vertices are QEF points, which keep sharp edges sharp and sit within half a
 /// cell of their cell.
 pub fn mesh_volume(stock: &Stock) -> f64 {
-    chunk_meshes(stock).iter().map(|m| m.measure().volume).sum()
+    chunk_meshes(stock).iter().map(signed_volume).sum()
+}
+
+/// The signed volume a triangle mesh encloses with the origin: one sixth of the sum of each
+/// triangle's triple product. Open meshes that together close add up to the closed volume.
+fn signed_volume(m: &Mesh) -> f64 {
+    let at = |i: u32| m.positions.get(i as usize).copied();
+    m.triangles
+        .iter()
+        .filter_map(|&[i, j, k]| Some(at(i)?.dot(at(j)?.cross(at(k)?))))
+        .sum::<f64>()
+        / 6.0
 }
 
 fn chunk_mesh_of<L: Lattice>(lat: &L, idx: [i64; 3]) -> Option<Mesh> {
@@ -380,6 +448,7 @@ fn chunk_mesh_of<L: Lattice>(lat: &L, idx: [i64; 3]) -> Option<Mesh> {
 }
 
 /// Edge index within a cell: the axis, then the offsets (0 or 1) along the other two axes.
+#[allow(clippy::indexing_slicing)] // `(axis + 1) % 3` and `(axis + 2) % 3` are below 3
 fn edge_id(axis: usize, off: [i64; 3]) -> usize {
     let p = off[(axis + 1) % 3] as usize;
     let q = off[(axis + 2) % 3] as usize;
@@ -387,6 +456,7 @@ fn edge_id(axis: usize, off: [i64; 3]) -> usize {
 }
 
 /// The lower corner offset (0 or 1 on each axis, zero along the edge's own axis) of an edge index.
+#[allow(clippy::indexing_slicing)] // `(axis + 1) % 3` and `(axis + 2) % 3` are below 3
 fn edge_offset(id: usize) -> (usize, [i64; 3]) {
     let axis = id / 4;
     let mut off = [0i64; 3];
@@ -395,6 +465,7 @@ fn edge_offset(id: usize) -> (usize, [i64; 3]) {
     (axis, off)
 }
 
+#[allow(clippy::indexing_slicing)] // edge ids from `edge_id` are below 12 and index the [usize; 12] parents
 fn find(parent: &mut [usize; 12], mut x: usize) -> usize {
     while parent[x] != x {
         parent[x] = parent[parent[x]];
@@ -403,6 +474,7 @@ fn find(parent: &mut [usize; 12], mut x: usize) -> usize {
     x
 }
 
+#[allow(clippy::indexing_slicing)] // edge ids from `edge_id` are below 12 and index the [usize; 12] parents
 fn join(parent: &mut [usize; 12], a: usize, b: usize) {
     let (ra, rb) = (find(parent, a), find(parent, b));
     if ra != rb {
@@ -420,6 +492,7 @@ fn corner_offset(c: usize) -> [i64; 3] {
 /// distance to their mean. Both terms are squared lengths, so the weight is dimensionless and the
 /// solve needs no cell size. The mean stands in when the solve fails or the point leaves the cell
 /// grown by half a cell. `None` when the group has no crossing.
+#[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
 fn group_vertex<L: Lattice>(lat: &L, cell: [i64; 3], crossings: &[(Vec3, Vec3)]) -> Option<Vec3> {
     if crossings.is_empty() {
         return None;
@@ -443,10 +516,15 @@ fn group_vertex<L: Lattice>(lat: &L, cell: [i64; 3], crossings: &[(Vec3, Vec3)])
         row[k] += 0.05 * count;
     }
     let mean_arr: [f64; 3] = mean.into();
-    let Some(offset) = solve3(ata, atb) else { return Some(mean) };
+    let Some(offset) = solve3(ata, atb) else {
+        return Some(mean);
+    };
     let x: [f64; 3] = std::array::from_fn(|k| mean_arr[k] + offset[k]);
     let inside_cell = (0..3).all(|k| {
-        let (a, b) = (lat.node_position(k, cell[k]), lat.node_position(k, cell[k] + 1));
+        let (a, b) = (
+            lat.node_position(k, cell[k]),
+            lat.node_position(k, cell[k] + 1),
+        );
         let half = 0.5 * (b - a).abs();
         x[k] >= a.min(b) - half && x[k] <= a.max(b) + half
     });
@@ -455,9 +533,11 @@ fn group_vertex<L: Lattice>(lat: &L, cell: [i64; 3], crossings: &[(Vec3, Vec3)])
 
 /// Solves the 3 by 3 system `m x = b` by Cramer's rule. `None` when the determinant is too small to
 /// trust or the answer is not finite.
+#[allow(clippy::indexing_slicing)] // `r` and `k` are below 3 and index the 3 by 3 system
 fn solve3(m: [[f64; 3]; 3], b: [f64; 3]) -> Option<[f64; 3]> {
     let det = |c: [[f64; 3]; 3]| {
-        c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1]) - c[0][1] * (c[1][0] * c[2][2] - c[1][2] * c[2][0])
+        c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1])
+            - c[0][1] * (c[1][0] * c[2][2] - c[1][2] * c[2][0])
             + c[0][2] * (c[1][0] * c[2][1] - c[1][1] * c[2][0])
     };
     let d = det(m);
@@ -493,12 +573,21 @@ impl NodeCache {
                 }
             }
         }
-        NodeCache { origin, dims, inside }
+        NodeCache {
+            origin,
+            dims,
+            inside,
+        }
     }
 
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
     fn get<L: Lattice>(&self, lat: &L, node: [i64; 3]) -> bool {
         let rel: [i64; 3] = std::array::from_fn(|k| node[k] - self.origin[k]);
-        if rel.iter().zip(self.dims.iter()).all(|(r, d)| *r >= 0 && r < d) {
+        if rel
+            .iter()
+            .zip(self.dims.iter())
+            .all(|(r, d)| *r >= 0 && r < d)
+        {
             let i = ((rel[0] * self.dims[1] + rel[1]) * self.dims[2] + rel[2]) as usize;
             if let Some(v) = self.inside.get(i) {
                 return *v;
@@ -515,7 +604,7 @@ struct Builder<'a, L: Lattice> {
     /// Per cell: the vertex of each sign-changing edge of the cell, by edge index.
     cells: HashMap<[i64; 3], [Option<u32>; 12]>,
     /// Per edge (axis, lower node): its crossing and surface normal, or `None` when it has no crossing.
-    edges: HashMap<(usize, [i64; 3]), Option<(Vec3, Vec3)>>,
+    edges: HashMap<(usize, [i64; 3]), Option<Crossing>>,
     positions: Vec<Vec3>,
     triangles: Vec<[u32; 3]>,
     /// Per triangle, the tag of the crossing its quad stands on (see `Lattice::crossing_tag`).
@@ -529,7 +618,16 @@ impl<'a, L: Lattice> Builder<'a, L> {
     fn new(lat: &'a L, n: [i64; 3], first: [i64; 3]) -> Self {
         let origin = first.map(|f| f - 2);
         let nodes = NodeCache::build(lat, origin, [CHUNK + 4; 3]);
-        Builder { lat, n, nodes, cells: HashMap::new(), edges: HashMap::new(), positions: Vec::new(), triangles: Vec::new(), tags: Vec::new() }
+        Builder {
+            lat,
+            n,
+            nodes,
+            cells: HashMap::new(),
+            edges: HashMap::new(),
+            positions: Vec::new(),
+            triangles: Vec::new(),
+            tags: Vec::new(),
+        }
     }
 
     fn inside(&self, node: [i64; 3]) -> bool {
@@ -537,6 +635,7 @@ impl<'a, L: Lattice> Builder<'a, L> {
     }
 
     /// Whether the edge from `node` along `axis` is sign-changing.
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
     fn changes(&self, axis: usize, node: [i64; 3]) -> bool {
         let mut upper = node;
         upper[axis] += 1;
@@ -562,12 +661,16 @@ impl<'a, L: Lattice> Builder<'a, L> {
     /// Of the two sides the smaller-magnitude slope is taken, so a crossing beside a crease takes its
     /// own face's slope. Slopes are clamped to +-1e3. Air-to-material crossings need no separate case:
     /// they are the same single-change squares, and their normal flips with the sign below.
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
     fn estimate(&self, axis: usize, lower: [i64; 3]) -> Option<(Vec3, Vec3)> {
         let here = self.lat.crossing(axis, lower)?;
         let mut raw = [0.0f64; 3];
         raw[axis] = 1.0;
         for k in [(axis + 1) % 3, (axis + 2) % 3] {
-            let s = match (self.side_slope(axis, k, lower, -1, here), self.side_slope(axis, k, lower, 1, here)) {
+            let s = match (
+                self.side_slope(axis, k, lower, -1, here),
+                self.side_slope(axis, k, lower, 1, here),
+            ) {
                 (Some(a), Some(b)) => {
                     if a.abs() <= b.abs() {
                         a
@@ -583,13 +686,23 @@ impl<'a, L: Lattice> Builder<'a, L> {
         // The height gradient points from material to air when the lower end is material, so flip it
         // when the lower end is air.
         let sign = if self.inside(lower) { 1.0 } else { -1.0 };
-        let normal = Vec3::from(raw.map(|x| sign * x)).normalized().unwrap_or(Vec3::ZERO);
+        let normal = Vec3::from(raw.map(|x| sign * x))
+            .normalized()
+            .unwrap_or(Vec3::ZERO);
         Some((here, normal))
     }
 
     /// The slope along `k` of the surface through the crossing `here` of the edge from `lower`, towards
     /// `side` (-1 or +1) along `k`, from the one other sign change in that square (see [`Self::estimate`]).
-    fn side_slope(&self, axis: usize, k: usize, lower: [i64; 3], side: i64, here: Vec3) -> Option<f64> {
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
+    fn side_slope(
+        &self,
+        axis: usize,
+        k: usize,
+        lower: [i64; 3],
+        side: i64,
+        here: Vec3,
+    ) -> Option<f64> {
         let mut nb = lower;
         nb[k] += side;
         let mut bottom = lower;
@@ -597,7 +710,9 @@ impl<'a, L: Lattice> Builder<'a, L> {
         let mut top = bottom;
         top[axis] += 1;
         let others = [(axis, nb), (k, bottom), (k, top)];
-        let mut changed = others.into_iter().filter(|&(dir, node)| self.changes(dir, node));
+        let mut changed = others
+            .into_iter()
+            .filter(|&(dir, node)| self.changes(dir, node));
         let (dir, node) = changed.next()?;
         if changed.next().is_some() {
             return None;
@@ -611,6 +726,7 @@ impl<'a, L: Lattice> Builder<'a, L> {
     }
 
     /// Emits the quads of the edges owned by the chunk whose first lower node is `first`.
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
     fn chunk(&mut self, first: [i64; 3]) {
         let hi: [i64; 3] = std::array::from_fn(|k| (first[k] + CHUNK).min(self.n[k] + 1));
         for a in 0..3 {
@@ -628,6 +744,7 @@ impl<'a, L: Lattice> Builder<'a, L> {
     }
 
     /// The quad for one lattice edge, if it has a sign change.
+    #[allow(clippy::indexing_slicing)] // axes (`axis`, `k`, `a`, `u`, `v`) are below 3 and index [_; 3] arrays
     fn edge(&mut self, a: usize, lower: [i64; 3]) {
         let mut upper = lower;
         upper[a] += 1;
@@ -646,11 +763,17 @@ impl<'a, L: Lattice> Builder<'a, L> {
             let mut local = [0i64; 3];
             local[u] = lower[u] - cell[u];
             local[v] = lower[v] - cell[v];
-            let Some(id) = self.vertex(cell, edge_id(a, local)) else { return };
+            let Some(id) = self.vertex(cell, edge_id(a, local)) else {
+                return;
+            };
             *q = id;
         }
         let [v0, v1, v2, v3] = quad;
-        let tris = if inside { [[v0, v1, v2], [v0, v2, v3]] } else { [[v0, v2, v1], [v0, v3, v2]] };
+        let tris = if inside {
+            [[v0, v1, v2], [v0, v2, v3]]
+        } else {
+            [[v0, v2, v1], [v0, v3, v2]]
+        };
         self.triangles.extend(tris);
         let tag = self.lat.crossing_tag(a, lower);
         self.tags.extend([tag, tag]);
@@ -662,11 +785,14 @@ impl<'a, L: Lattice> Builder<'a, L> {
             let patch = self.patch(cell);
             self.cells.insert(cell, patch);
         }
-        self.cells.get(&cell).and_then(|p| p.get(edge).copied().flatten())
+        self.cells
+            .get(&cell)
+            .and_then(|p| p.get(edge).copied().flatten())
     }
 
     /// The vertices of one cell: pair the sign-changing edges on each face, group the pairs, and
     /// give each group its QEF vertex (see [`group_vertex`]).
+    #[allow(clippy::indexing_slicing)] // axes are below 3, `corner` below 8 and edge ids below 12, indexing [_; 3], [bool; 8] and [bool; 12]; `changed` has two entries in its `2` arm
     fn patch(&mut self, cell: [i64; 3]) -> [Option<u32>; 12] {
         let mut sign = [false; 8];
         for (c, s) in sign.iter_mut().enumerate() {
@@ -691,7 +817,12 @@ impl<'a, L: Lattice> Builder<'a, L> {
                     off[other] = t;
                     edge_id(axis, off)
                 };
-                let face = [on_face(u, v, 0), on_face(u, v, 1), on_face(v, u, 0), on_face(v, u, 1)];
+                let face = [
+                    on_face(u, v, 0),
+                    on_face(u, v, 1),
+                    on_face(v, u, 0),
+                    on_face(v, u, 1),
+                ];
                 let changed: Vec<usize> = face.iter().copied().filter(|&e| change[e]).collect();
                 match changed.len() {
                     2 => join(&mut parent, changed[0], changed[1]),
@@ -715,7 +846,7 @@ impl<'a, L: Lattice> Builder<'a, L> {
             }
         }
         // One vertex per group, from the position and normal of each of its crossings.
-        let mut groups: HashMap<usize, (Vec<usize>, Vec<(Vec3, Vec3)>)> = HashMap::new();
+        let mut groups: HashMap<usize, (Vec<usize>, Vec<Crossing>)> = HashMap::new();
         for (id, ch) in change.iter().enumerate() {
             if !ch {
                 continue;
@@ -723,7 +854,9 @@ impl<'a, L: Lattice> Builder<'a, L> {
             let root = find(&mut parent, id);
             let (axis, off0) = edge_offset(id);
             let lower: [i64; 3] = std::array::from_fn(|k| cell[k] + off0[k]);
-            let entry = groups.entry(root).or_insert_with(|| (Vec::new(), Vec::new()));
+            let entry = groups
+                .entry(root)
+                .or_insert_with(|| (Vec::new(), Vec::new()));
             entry.0.push(id);
             if let Some(crossing) = self.surface(axis, lower) {
                 entry.1.push(crossing);
@@ -733,10 +866,16 @@ impl<'a, L: Lattice> Builder<'a, L> {
         let mut roots: Vec<usize> = groups.keys().copied().collect();
         roots.sort_unstable();
         for root in roots {
-            let Some((edges, crossings)) = groups.get(&root) else { continue };
-            let Some(p) = group_vertex(self.lat, cell, crossings) else { continue };
+            let Some((edges, crossings)) = groups.get(&root) else {
+                continue;
+            };
+            let Some(p) = group_vertex(self.lat, cell, crossings) else {
+                continue;
+            };
             self.positions.push(p);
-            let Ok(id) = u32::try_from(self.positions.len() - 1) else { continue };
+            let Ok(id) = u32::try_from(self.positions.len() - 1) else {
+                continue;
+            };
             for e in edges {
                 if let Some(slot) = patch.get_mut(*e) {
                     *slot = Some(id);
@@ -749,7 +888,12 @@ impl<'a, L: Lattice> Builder<'a, L> {
     fn finish(self) -> Mesh {
         let mut normals = vec![Vec3::ZERO; self.positions.len()];
         for t in &self.triangles {
-            let [a, b, c] = t.map(|i| self.positions.get(i as usize).copied().unwrap_or(Vec3::ZERO));
+            let [a, b, c] = t.map(|i| {
+                self.positions
+                    .get(i as usize)
+                    .copied()
+                    .unwrap_or(Vec3::ZERO)
+            });
             let nrm = (b - a).cross(c - a);
             for i in t {
                 if let Some(acc) = normals.get_mut(*i as usize) {
@@ -760,7 +904,13 @@ impl<'a, L: Lattice> Builder<'a, L> {
         for nrm in &mut normals {
             *nrm = nrm.normalized().unwrap_or(Vec3::ZERO);
         }
-        Mesh { positions: self.positions, normals, triangles: self.triangles, tri_face: self.tags, ..Mesh::default() }
+        Mesh {
+            positions: self.positions,
+            normals,
+            triangles: self.triangles,
+            tri_face: self.tags,
+            ..Mesh::default()
+        }
     }
 }
 

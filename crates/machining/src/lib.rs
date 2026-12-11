@@ -4,12 +4,12 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
-pub mod dexel;
 pub mod gcode;
-pub mod mesh;
 pub mod sim;
-pub mod sweep;
 pub mod toolpath;
+
+// The stock, the swept tool volumes and the stock's mesh are geometry: solidcore's.
+pub use cad_geom::dexel::{mesh, stock as dexel, sweep};
 
 /// Errors from the simulation core. Never a panic: hostile sizes and counts come back as these.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -26,3 +26,18 @@ pub enum SimError {
     #[error("move {index} (line {line}): {cause}")]
     AtMove { index: usize, line: u32, cause: String },
 }
+
+impl From<cad_geom::dexel::StockError> for SimError {
+    fn from(e: cad_geom::dexel::StockError) -> SimError {
+        use cad_geom::dexel::StockError;
+        match e {
+            StockError::BadInput(why) => SimError::BadInput(why),
+            StockError::Budget { need, budget } => SimError::Budget { need, budget },
+            StockError::SegmentCap { max } => SimError::SegmentCap { max },
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "dexel_tests.rs"]
+mod dexel_tests;

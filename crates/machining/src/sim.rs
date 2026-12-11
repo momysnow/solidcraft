@@ -261,6 +261,7 @@ fn apply_step(step: &Step, tag: u32, stock: &mut Stock) -> Result<(), SimError> 
         Step::Line(sweep) => stock.apply(sweep, tag),
         Step::Arc(sweep) => stock.apply(sweep, tag),
     }
+    .map_err(SimError::from)
 }
 
 /// Cuts every move into `stock` (see [`Cutter::cut`]). Returns what could not be simulated, one line
