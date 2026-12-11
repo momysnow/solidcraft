@@ -70,6 +70,16 @@ browser.toggle_planes             the browser: crates/engine/src/cmd/browser.rs 
 browser.toggle_reference          the browser: crates/engine/src/cmd/browser.rs tests
 browser.ungroup                   the browser tree: order, groups and folding
 browser.unisolate                 visibility only: crates/engine/src/cmd/browser.rs tests
+cam.list                          the Manufacture workspace, no kernel operation (toolpaths and G-code from CamCraft): crates/engine/src/cmd/cam.rs tests and crates/engine/src/schema/milling_tests.rs
+cam.op.adaptive                   the Manufacture workspace, no kernel operation (toolpaths and G-code from CamCraft): crates/engine/src/cmd/cam.rs tests and crates/engine/src/schema/milling_tests.rs
+cam.op.contour                    the Manufacture workspace, no kernel operation (toolpaths and G-code from CamCraft): crates/engine/src/cmd/cam.rs tests and crates/engine/src/schema/milling_tests.rs
+cam.op.pocket                     the Manufacture workspace, no kernel operation (toolpaths and G-code from CamCraft): crates/engine/src/cmd/cam.rs tests and crates/engine/src/schema/milling_tests.rs
+cam.op.remove                     the Manufacture workspace, no kernel operation (toolpaths and G-code from CamCraft): crates/engine/src/cmd/cam.rs tests and crates/engine/src/schema/milling_tests.rs
+cam.post                          the Manufacture workspace, no kernel operation (toolpaths and G-code from CamCraft): crates/engine/src/cmd/cam.rs tests and crates/engine/src/schema/milling_tests.rs
+cam.setup                         the Manufacture workspace, no kernel operation (toolpaths and G-code from CamCraft): crates/engine/src/cmd/cam.rs tests and crates/engine/src/schema/milling_tests.rs
+cam.tool.define                   the Manufacture workspace, no kernel operation (toolpaths and G-code from CamCraft): crates/engine/src/cmd/cam.rs tests and crates/engine/src/schema/milling_tests.rs
+cam.tool.remove                   the Manufacture workspace, no kernel operation (toolpaths and G-code from CamCraft): crates/engine/src/cmd/cam.rs tests and crates/engine/src/schema/milling_tests.rs
+cam.toolpath                      the Manufacture workspace, no kernel operation (toolpaths and G-code from CamCraft): crates/engine/src/cmd/cam.rs tests and crates/engine/src/schema/milling_tests.rs
 canvas.calibrate                  reference images, and sketches traced from them (sketch only)
 canvas.decal                      reference images, and sketches traced from them (sketch only)
 canvas.delete                     reference images, and sketches traced from them (sketch only)
@@ -371,6 +381,68 @@ layout.workspace.select           application panel layout; no geometry (engine/
 library.apply                     material and appearance libraries
 library.export                    material and appearance libraries
 library.inspect                   material and appearance libraries
+manufacture.2d.adaptive           a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.2d.bore               a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.2d.chamfer            a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.2d.circular           a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.2d.contour            a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.2d.engrave            a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.2d.face               a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.2d.pocket             a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.2d.slot               a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.2d.thread             a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.2d.trace              a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.3d.adaptive           a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.3d.contour            a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.3d.flat               a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.3d.parallel           a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.3d.scallop            a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.3d.steep              a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.additive.from_gcode   a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.additive.simulate     a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.additive.toolpath     a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.drill                 a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.fabrication.nest      a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.fabrication.profile   a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.hole_recognition      a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.inspection.align      a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.inspection.geometry   a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.inspection.manual     a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.inspection.record     a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.inspection.surface    a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.inspection.wcs        a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.manage.machine_library a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.manage.post_library   a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.manage.template_library a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.modify.delete_passes  a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.modify.leads_links    a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.modify.move_entry     a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.modify.replace_tool   a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.modify.trim           a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.multiaxis.adv_swarf   a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.multiaxis.contour     a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.multiaxis.finish      a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.multiaxis.rotary      a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.multiaxis.rough       a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.multiaxis.swarf       a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.part_handling.bar_pull a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.part_handling.grab    a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.part_handling.return  a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.part_handling.tool_call a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.post.process          a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.post.sheet            a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.post.simulate         posts a setup and sets its G-code up for the simulation, no kernel operation: the tests in crates/engine/src/cmd/manufacture.rs
+manufacture.post.time             a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.setup.new             opens the setup window, no kernel operation: the tests in crates/engine/src/cmd/manufacture.rs
+manufacture.sim.exit              a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.sim.options           a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.tools.library         a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.turning.chamfer       a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.turning.face          a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.turning.groove        a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.turning.part          a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.turning.profile       a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
+manufacture.turning.thread        a Manufacture ribbon button: opens its window, or says the operation is not available; no kernel operation: crates/ui-egui/src/manufacture_workspace.rs
 markup.add                        review markups: crates/engine/src/cmd/markups_tests.rs
 markup.delete                     review markups: crates/engine/src/cmd/markups_tests.rs
 markup.edit                       review markups: crates/engine/src/cmd/markups_tests.rs
@@ -576,6 +648,10 @@ sheet.measure_body                measures a body's thickness and modelled bend 
 sheet.rule_library                the standard library's listing, makes nothing: crates/engine/src/cmd/sheet_tests.rs and crates/doc/src/sheet_library_tests.rs
 sheet.rules                       a listing of sheet metal rules
 sheet.tab                         a sketch region joined to a panel: crates/engine/tests/unit/cmd/sheet_surface_tab_tests.rs
+sim.clear                         the G-code simulation, no kernel operation: crates/engine/src/cmd/sim_tests.rs
+sim.run                           the G-code simulation, no kernel operation: crates/engine/src/cmd/sim_tests.rs
+sim.setup                         the G-code simulation, no kernel operation: crates/engine/src/cmd/sim_tests.rs
+sim.status                        the G-code simulation, no kernel operation: crates/engine/src/cmd/sim_tests.rs
 sketch.arc.tangent                2D sketch only (the sketch solver and engine tests); no kernel operation
 sketch.auto_constrain             2D sketch only (the sketch solver and engine tests); no kernel operation
 sketch.auto_constrain_from_datum  2D sketch only (the sketch solver and engine tests); no kernel operation

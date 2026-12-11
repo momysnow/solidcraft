@@ -23,7 +23,7 @@ use solidcraft_machining::mesh;
 
 use crate::gpu::{BlockBuilder, BlockBytes, GpuScene, PaletteIndex, SceneBlock, TriClass};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_text::tr;
+use solidcraft_ui_text::tr_by_id;
 
 use crate::{SolveApp, ui_kit, viewport::c4};
 
@@ -437,7 +437,7 @@ pub fn playback(app: &mut SolveApp, ui: &mut egui::Ui, viewport: egui::Rect) {
     let inner = rect.shrink2(egui::vec2(t.space_12, t.space_4));
     let top = egui::Rect::from_center_size(egui::pos2(inner.center().x, inner.top() + b / 2.0), egui::vec2(cluster, b));
     let low = egui::Rect::from_min_size(egui::pos2(top.left(), top.bottom() + t.space_4), egui::vec2(cluster, h));
-    let speed = format!("{}: {:.0}{}", tr("sim.stock.speed"), app.sim_stock.speed, tr("sim.stock.speed_suffix"));
+    let speed = format!("{}: {:.0}{}", tr!("sim.stock.speed"), app.sim_stock.speed, tr!("sim.stock.speed_suffix"));
 
     // No surface under the buttons: they sit on the view. Claimed before the row's widgets, so they stay on top of it and the viewport gets no press on the bar.
     ui.interact(rect, ui.scope_id().with("sim_playback"), egui::Sense::click_and_drag());
@@ -460,7 +460,7 @@ pub fn playback(app: &mut SolveApp, ui: &mut egui::Ui, viewport: egui::Rect) {
             (Control::End, "last", "sim.stock.end"),
         ];
         for (control, glyph, label) in buttons {
-            if transport_button(ui, b, glyph, tr(label)).clicked() {
+            if transport_button(ui, b, glyph, tr_by_id(label)).clicked() {
                 pressed = Some(control);
             }
         }
@@ -534,7 +534,7 @@ fn section_bar(ui: &mut egui::Ui, size: egui::Vec2, sections: &[(String, f64, f6
     let name = response.hover_pos().map(seconds).and_then(|s| sections.iter().find(|(_, a, b, _)| s >= *a && s < *b)).map(|(n, _, _, _)| n.as_str());
     let tip = match name {
         Some(n) => solidcraft_ui_text::format("sim.bar.operation", &[("name", n)]),
-        None => tr("sim.stock.playhead").to_string(),
+        None => tr!("sim.stock.playhead").to_string(),
     };
     let response = response.on_hover_text(tip);
     if response.is_pointer_button_down_on() || response.clicked() {

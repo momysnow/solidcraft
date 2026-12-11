@@ -93,9 +93,9 @@ pub fn show_dialogs(app: &mut SolveApp, ui: &mut egui::Ui) {
         return;
     };
     let title_owned = if state.existing_name.is_some() {
-        format!("{} : {}", solidcraft_ui_text::tr("ui.heading_setup"), state.name.to_uppercase())
+        format!("{} : {}", tr!("ui.heading_setup"), state.name.to_uppercase())
     } else {
-        solidcraft_ui_text::tr("ui.heading_setup").to_string()
+        tr!("ui.heading_setup").to_string()
     };
 
     let mut draft = state.draft.clone();
@@ -560,7 +560,7 @@ fn save_setup(app: &mut SolveApp, name: &str, mut draft: CamSetup) -> bool {
         }),
     ) {
         Ok(_) => {
-            app.set_status(app.tr("manufacture.setup.saved").to_string(), false);
+            app.set_status(tr!(app, "manufacture.setup.saved").to_string(), false);
             true
         }
         Err(e) => {
@@ -680,7 +680,7 @@ pub fn try_pick_origin(app: &mut SolveApp, proj: &viewport::Proj, screen: egui::
     state.draft.box_point = bp;
     state.draft.wcs.origin = world;
     state.draft.wcs_origin_mode = WcsOriginMode::StockBoxPoint;
-    app.set_status(solidcraft_ui_text::tr("manufacture.setup.origin_set").to_string(), false);
+    app.set_status(tr!("manufacture.setup.origin_set").to_string(), false);
     true
 }
 

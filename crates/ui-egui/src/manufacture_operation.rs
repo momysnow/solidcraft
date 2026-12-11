@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 use solidcraft_engine::doc::FeatureKind;
-use solidcraft_ui_text::tr;
+use solidcraft_ui_text::tr_by_id;
 
 use crate::{SolveApp, ui_kit};
 
@@ -78,13 +78,13 @@ pub fn open(app: &mut SolveApp, kind: OpKind) {
         None => match cam.setups.first() {
             Some(s) => s,
             None => {
-                app.set_status(tr("manufacture.op.needs_setup").to_string(), true);
+                app.set_status(tr!("manufacture.op.needs_setup").to_string(), true);
                 crate::manufacture_setup::open_new(app);
                 return;
             }
         },
     };
-    let prefix = tr(kind.title_key()).replace(' ', "");
+    let prefix = tr_by_id(kind.title_key()).replace(' ', "");
     let name = (1..=MAX_NAME_TRIES)
         .map(|n| format!("{prefix}{n}"))
         .find(|n| setup.operations.iter().all(|o| o.name() != n))
@@ -162,12 +162,12 @@ pub fn show_dialog(app: &mut SolveApp, ui: &mut egui::Ui) {
         .map(|t| {
             solidcraft_ui_text::format("manufacture.op.tool_row", &[("number", &t.number.to_string()), ("diameter", &format!("{:.2}", t.diameter))])
         })
-        .chain(std::iter::once(tr("manufacture.op.new_tool").to_string()))
+        .chain(std::iter::once(tr!("manufacture.op.new_tool").to_string()))
         .collect();
-    let mut geometry: Vec<String> = vec![tr("manufacture.op.selected_faces").to_string()];
+    let mut geometry: Vec<String> = vec![tr!("manufacture.op.selected_faces").to_string()];
     geometry.extend(sketches(app).into_iter().map(|(_, n)| n));
     let faces = selected_faces(app).len();
-    let title = format!("{} : {}", tr(state.kind.title_key()), state.setup);
+    let title = format!("{} : {}", tr_by_id(state.kind.title_key()), state.setup);
 
     let (closed, action) =
         ui_kit::Window::new(egui::Id::unique("mfg_op_dialog"), state.kind.icon(), &title)
@@ -186,37 +186,37 @@ pub fn show_dialog(app: &mut SolveApp, ui: &mut egui::Ui) {
 }
 
 fn op_fields(ui: &mut egui::Ui, state: &mut OpDialogState, tools: &[String], geometry: &[String], faces: usize) {
-    ui_kit::section(ui, "op_tool", tr("manufacture.op.tool"), true, |ui| {
-        ui_kit::text_row(ui, tr("manufacture.op.name"), &mut state.name, "Pocket1");
+    ui_kit::section(ui, "op_tool", tr!("manufacture.op.tool"), true, |ui| {
+        ui_kit::text_row(ui, tr!("manufacture.op.name"), &mut state.name, "Pocket1");
         let labels: Vec<&str> = tools.iter().map(String::as_str).collect();
         state.tool = state.tool.min(labels.len().saturating_sub(1));
-        ui_kit::choice_row(ui, tr("manufacture.op.tool"), "op_tool_choice", &mut state.tool, &labels);
+        ui_kit::choice_row(ui, tr!("manufacture.op.tool"), "op_tool_choice", &mut state.tool, &labels);
         if state.tool + 1 == labels.len() {
-            ui_kit::row(ui, tr("manufacture.op.diameter"), |ui| ui_kit::number_field(ui, &mut state.new_diameter, 0.1..=100.0, 0.1, " mm"));
-            ui_kit::row(ui, tr("manufacture.op.flute_length"), |ui| ui_kit::number_field(ui, &mut state.new_flute_length, 0.1..=300.0, 0.5, " mm"));
+            ui_kit::row(ui, tr!("manufacture.op.diameter"), |ui| ui_kit::number_field(ui, &mut state.new_diameter, 0.1..=100.0, 0.1, " mm"));
+            ui_kit::row(ui, tr!("manufacture.op.flute_length"), |ui| ui_kit::number_field(ui, &mut state.new_flute_length, 0.1..=300.0, 0.5, " mm"));
         }
     });
-    ui_kit::section(ui, "op_geometry", tr("manufacture.op.geometry"), true, |ui| {
+    ui_kit::section(ui, "op_geometry", tr!("manufacture.op.geometry"), true, |ui| {
         let labels: Vec<&str> = geometry.iter().map(String::as_str).collect();
         state.geometry = state.geometry.min(labels.len().saturating_sub(1));
-        ui_kit::choice_row(ui, tr("manufacture.op.geometry"), "op_geometry_choice", &mut state.geometry, &labels);
+        ui_kit::choice_row(ui, tr!("manufacture.op.geometry"), "op_geometry_choice", &mut state.geometry, &labels);
         if state.geometry == 0 {
             let note = solidcraft_ui_text::format("manufacture.op.faces_selected", &[("count", &faces.to_string())]);
             ui_kit::text(ui, &note, ui_kit::Text::Hint("op_faces_hint"));
         }
         if state.kind == OpKind::Contour {
-            let labels = [tr("manufacture.op.side_outside"), tr("manufacture.op.side_inside")];
-            ui_kit::choice_row(ui, tr("manufacture.op.side"), "op_side_choice", &mut state.side, &labels);
+            let labels = [tr!("manufacture.op.side_outside"), tr!("manufacture.op.side_inside")];
+            ui_kit::choice_row(ui, tr!("manufacture.op.side"), "op_side_choice", &mut state.side, &labels);
         }
     });
-    ui_kit::section(ui, "op_heights", tr("manufacture.op.heights"), true, |ui| {
-        ui_kit::row(ui, tr("manufacture.op.top"), |ui| ui_kit::number_field(ui, &mut state.top, -1.0e4..=1.0e4, 0.1, " mm"));
-        ui_kit::row(ui, tr("manufacture.op.bottom"), |ui| ui_kit::number_field(ui, &mut state.bottom, -1.0e4..=1.0e4, 0.1, " mm"));
+    ui_kit::section(ui, "op_heights", tr!("manufacture.op.heights"), true, |ui| {
+        ui_kit::row(ui, tr!("manufacture.op.top"), |ui| ui_kit::number_field(ui, &mut state.top, -1.0e4..=1.0e4, 0.1, " mm"));
+        ui_kit::row(ui, tr!("manufacture.op.bottom"), |ui| ui_kit::number_field(ui, &mut state.bottom, -1.0e4..=1.0e4, 0.1, " mm"));
     });
-    ui_kit::section(ui, "op_passes", tr("manufacture.op.passes"), true, |ui| {
-        ui_kit::row(ui, tr("manufacture.op.stepdown"), |ui| ui_kit::number_field(ui, &mut state.stepdown, 0.01..=100.0, 0.1, " mm"));
+    ui_kit::section(ui, "op_passes", tr!("manufacture.op.passes"), true, |ui| {
+        ui_kit::row(ui, tr!("manufacture.op.stepdown"), |ui| ui_kit::number_field(ui, &mut state.stepdown, 0.01..=100.0, 0.1, " mm"));
         if state.kind != OpKind::Contour {
-            ui_kit::row(ui, tr("manufacture.op.stepover"), |ui| ui_kit::number_field(ui, &mut state.stepover, 0.01..=100.0, 0.1, " mm"));
+            ui_kit::row(ui, tr!("manufacture.op.stepover"), |ui| ui_kit::number_field(ui, &mut state.stepover, 0.01..=100.0, 0.1, " mm"));
         }
     });
 }
@@ -242,7 +242,7 @@ pub fn save(app: &mut SolveApp, state: &OpDialogState) -> bool {
     if state.geometry == 0 {
         let faces = selected_faces(app);
         if faces.is_empty() {
-            app.set_status(tr("manufacture.op.no_geometry").to_string(), true);
+            app.set_status(tr!("manufacture.op.no_geometry").to_string(), true);
             return false;
         }
         p["faces"] = Value::Array(faces);
@@ -257,7 +257,7 @@ pub fn save(app: &mut SolveApp, state: &OpDialogState) -> bool {
         Ok(_) => {
             app.manufacture_workspace.active_setup = state.setup.clone();
             app.manufacture_workspace.selected_op = Some(state.name.trim().to_string());
-            app.set_status(tr("manufacture.op.saved").to_string(), false);
+            app.set_status(tr!("manufacture.op.saved").to_string(), false);
             true
         }
         Err(e) => {

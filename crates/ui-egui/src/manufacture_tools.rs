@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use solidcraft_engine::doc::cam::{Coolant, CuttingPreset, HOLDERS, Tool, ToolKind};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_text::tr;
 
 use crate::ui_kit::BackingTooltipExt;
 use crate::{SolveApp, ui_kit};
@@ -68,7 +67,7 @@ impl MyTools {
     fn name(&self, i: usize) -> String {
         match self.libraries.get(i) {
             Some(l) if !l.name.is_empty() => l.name.clone(),
-            _ => tr("manufacture.tools.my_tools").to_string(),
+            _ => tr!("manufacture.tools.my_tools").to_string(),
         }
     }
 }
@@ -159,7 +158,7 @@ pub fn open_tool_library(app: &mut SolveApp) {
         ..ToolLibraryState::default()
     };
     app.manufacture_workspace.tool_library_dialog = Some(st);
-    app.set_status(tr("manufacture.ribbon.tools").to_string(), false);
+    app.set_status(tr!("manufacture.ribbon.tools").to_string(), false);
 }
 
 /// The editor for a design tool (`Some(index)`) or a new design tool (`None`).
@@ -217,19 +216,19 @@ pub fn show_dialogs(app: &mut SolveApp, ui: &mut egui::Ui) {
 
 fn kind_label(kind: ToolKind) -> &'static str {
     match kind {
-        ToolKind::FlatEndmill => tr("manufacture.tools.kind.flat_endmill"),
-        ToolKind::BallEndmill => tr("manufacture.tools.kind.ball_endmill"),
-        ToolKind::Drill => tr("manufacture.tools.kind.drill"),
+        ToolKind::FlatEndmill => tr!("manufacture.tools.kind.flat_endmill"),
+        ToolKind::BallEndmill => tr!("manufacture.tools.kind.ball_endmill"),
+        ToolKind::Drill => tr!("manufacture.tools.kind.drill"),
     }
 }
 
 fn coolant_label(c: Coolant) -> &'static str {
     match c {
-        Coolant::Off => tr("manufacture.tools.coolant.off"),
-        Coolant::Flood => tr("manufacture.tools.coolant.flood"),
-        Coolant::Mist => tr("manufacture.tools.coolant.mist"),
-        Coolant::Air => tr("manufacture.tools.coolant.air"),
-        Coolant::ThroughTool => tr("manufacture.tools.coolant.through_tool"),
+        Coolant::Off => tr!("manufacture.tools.coolant.off"),
+        Coolant::Flood => tr!("manufacture.tools.coolant.flood"),
+        Coolant::Mist => tr!("manufacture.tools.coolant.mist"),
+        Coolant::Air => tr!("manufacture.tools.coolant.air"),
+        Coolant::ThroughTool => tr!("manufacture.tools.coolant.through_tool"),
     }
 }
 
@@ -259,7 +258,7 @@ fn corner_radius(t: &Tool) -> f64 {
 }
 
 fn holder_label(id: Option<&str>) -> &'static str {
-    id.and_then(solidcraft_engine::doc::cam::holder).map_or_else(|| tr("manufacture.tools.no_holder"), |h| h.name)
+    id.and_then(solidcraft_engine::doc::cam::holder).map_or_else(|| tr!("manufacture.tools.no_holder"), |h| h.name)
 }
 
 /// Surface speed (m/min) and feed per tooth (mm) of a preset.
@@ -339,7 +338,7 @@ fn show_tool_library(app: &mut SolveApp, ui: &mut egui::Ui) {
     } else {
         st.notice.clone()
     };
-    let (closed, action) = ui_kit::Window::new(egui::Id::unique("mfg_tool_library"), "library", tr("manufacture.tools.library"))
+    let (closed, action) = ui_kit::Window::new(egui::Id::unique("mfg_tool_library"), "library", tr!("manufacture.tools.library"))
         .fields()
         .actions("", "ui.close", None)
         .cards(3.6)
@@ -387,18 +386,18 @@ fn nav(ui: &mut egui::Ui, label: &str, count: usize, on: bool, view: View, acts:
 }
 
 fn sidebar(ui: &mut egui::Ui, search: &mut String, view: View, mine: &MyTools, design: usize, base: &[Tool], acts: &mut Vec<Act>) {
-    ui_kit::search_field(ui, egui::Id::unique("mfg_tools_search"), search, tr("manufacture.tools.search"));
+    ui_kit::search_field(ui, egui::Id::unique("mfg_tools_search"), search, tr!("manufacture.tools.search"));
     let st_view = view;
-    ui_kit::text(ui, tr("manufacture.tools.design"), ui_kit::Text::Heading("mfg_tools_design"));
-    nav(ui, tr("manufacture.tools.design_tools"), design, st_view == View::Design, View::Design, acts);
-    ui_kit::text(ui, tr("manufacture.tools.base_library"), ui_kit::Text::Heading("mfg_tools_base"));
+    ui_kit::text(ui, tr!("manufacture.tools.design"), ui_kit::Text::Heading("mfg_tools_design"));
+    nav(ui, tr!("manufacture.tools.design_tools"), design, st_view == View::Design, View::Design, acts);
+    ui_kit::text(ui, tr!("manufacture.tools.base_library"), ui_kit::Text::Heading("mfg_tools_base"));
     let drills = base.iter().filter(|t| t.kind == ToolKind::Drill).count();
-    nav(ui, tr("manufacture.tools.mills"), base.len() - drills, st_view == View::Mills, View::Mills, acts);
-    nav(ui, tr("manufacture.tools.drills"), drills, st_view == View::Drills, View::Drills, acts);
+    nav(ui, tr!("manufacture.tools.mills"), base.len() - drills, st_view == View::Mills, View::Mills, acts);
+    nav(ui, tr!("manufacture.tools.drills"), drills, st_view == View::Drills, View::Drills, acts);
     ui.horizontal(|ui| {
-        ui_kit::text(ui, tr("manufacture.tools.my_libraries"), ui_kit::Text::Heading("mfg_tools_mine"));
+        ui_kit::text(ui, tr!("manufacture.tools.my_libraries"), ui_kit::Text::Heading("mfg_tools_mine"));
         if ui_kit::compact_icon_label_button(ui, "", "plus", mine.libraries.len() < MAX_LIBRARIES)
-            .backing_on_hover_text(tr("manufacture.tools.new_library"))
+            .backing_on_hover_text(tr!("manufacture.tools.new_library"))
             .clicked()
         {
             acts.push(Act::NewLibrary);
@@ -410,12 +409,12 @@ fn sidebar(ui: &mut egui::Ui, search: &mut String, view: View, mine: &MyTools, d
     if let View::Mine(i) = st_view {
         ui.add_space(Tokens::get().space_8);
         ui.horizontal(|ui| {
-            if ui_kit::button(ui, tr("manufacture.tools.rename"), ui_kit::Button::Small).clicked() {
+            if ui_kit::button(ui, tr!("manufacture.tools.rename"), ui_kit::Button::Small).clicked() {
                 acts.push(Act::RenameLibrary);
             }
             let empty = mine.libraries.get(i).is_some_and(|l| l.tools.is_empty());
-            let del = ui_kit::button(ui, tr("manufacture.tools.delete"), ui_kit::Button::Enabled(empty));
-            let del = if empty { del } else { del.backing_on_hover_text(tr("manufacture.tools.only_empty")) };
+            let del = ui_kit::button(ui, tr!("manufacture.tools.delete"), ui_kit::Button::Enabled(empty));
+            let del = if empty { del } else { del.backing_on_hover_text(tr!("manufacture.tools.only_empty")) };
             if del.clicked() && empty {
                 acts.push(Act::DeleteLibrary);
             }
@@ -443,33 +442,33 @@ fn center_column(
     }
     ui.horizontal(|ui| {
         if st.view == View::Design {
-            if ui_kit::compact_icon_label_button(ui, tr("manufacture.tools.choose_from_library"), "library", has).clicked() {
+            if ui_kit::compact_icon_label_button(ui, tr!("manufacture.tools.choose_from_library"), "library", has).clicked() {
                 acts.push(Act::ChooseFromLibrary);
             }
-            if ui_kit::icon_action(ui, tr("manufacture.tools.new_tool"), "plus", true, false).clicked() {
+            if ui_kit::icon_action(ui, tr!("manufacture.tools.new_tool"), "plus", true, false).clicked() {
                 acts.push(Act::New);
             }
-            if ui_kit::icon_action(ui, tr("manufacture.tools.edit"), "edit", has, false).clicked() {
+            if ui_kit::icon_action(ui, tr!("manufacture.tools.edit"), "edit", has, false).clicked() {
                 acts.push(Act::Edit);
             }
-            if ui_kit::icon_action(ui, tr("manufacture.tools.save_to_mine"), "import", has, false).clicked() {
+            if ui_kit::icon_action(ui, tr!("manufacture.tools.save_to_mine"), "import", has, false).clicked() {
                 acts.push(Act::SaveToMine);
             }
-            if ui_kit::icon_action(ui, tr("manufacture.tools.delete"), "delete", has, true).clicked() {
+            if ui_kit::icon_action(ui, tr!("manufacture.tools.delete"), "delete", has, true).clicked() {
                 acts.push(Act::Delete);
             }
         } else {
-            if ui_kit::icon_action(ui, tr("manufacture.tools.new_tool"), "plus", true, false).clicked() {
+            if ui_kit::icon_action(ui, tr!("manufacture.tools.new_tool"), "plus", true, false).clicked() {
                 acts.push(Act::New);
             }
-            if ui_kit::icon_action(ui, tr("manufacture.tools.edit"), "edit", has && !read_only, false).clicked() {
+            if ui_kit::icon_action(ui, tr!("manufacture.tools.edit"), "edit", has && !read_only, false).clicked() {
                 acts.push(Act::Edit);
             }
-            let copy = if read_only { tr("manufacture.tools.copy_to_mine") } else { tr("manufacture.tools.duplicate") };
+            let copy = if read_only { tr!("manufacture.tools.copy_to_mine") } else { tr!("manufacture.tools.duplicate") };
             if ui_kit::icon_action(ui, copy, "copy", has, false).clicked() {
                 acts.push(Act::Copy);
             }
-            if ui_kit::icon_action(ui, tr("manufacture.tools.delete"), "delete", has && !read_only, true).clicked() {
+            if ui_kit::icon_action(ui, tr!("manufacture.tools.delete"), "delete", has && !read_only, true).clicked() {
                 acts.push(Act::Delete);
             }
             if let Some(n) = st.assign_to {
@@ -481,23 +480,23 @@ fn center_column(
         }
     });
     let title = match st.view {
-        View::Design => tr("manufacture.tools.design_tools").to_string(),
-        View::Mills => format!("{} · {}", tr("manufacture.tools.mills"), tr("manufacture.tools.base_library")),
-        View::Drills => format!("{} · {}", tr("manufacture.tools.drills"), tr("manufacture.tools.base_library")),
+        View::Design => tr!("manufacture.tools.design_tools").to_string(),
+        View::Mills => format!("{} · {}", tr!("manufacture.tools.mills"), tr!("manufacture.tools.base_library")),
+        View::Drills => format!("{} · {}", tr!("manufacture.tools.drills"), tr!("manufacture.tools.base_library")),
         View::Mine(i) => mine.name(i),
     };
     ui_kit::text(ui, &format!("{title}  ·  {}", rows.len()), ui_kit::Text::Heading("mfg_tools_title"));
     let empty = match st.view {
-        View::Design => tr("manufacture.tools.empty_design"),
-        View::Mine(_) => tr("manufacture.tools.empty_mine"),
-        _ => tr("manufacture.tools.no_results"),
+        View::Design => tr!("manufacture.tools.empty_design"),
+        View::Mine(_) => tr!("manufacture.tools.empty_mine"),
+        _ => tr!("manufacture.tools.no_results"),
     };
     let columns = [
-        ui_kit::Column::new(tr("manufacture.tools.number"), 0.0),
-        ui_kit::Column::new(tr("manufacture.tools.name"), 1.0).flex(),
-        ui_kit::Column::new(tr("manufacture.tools.radius"), 0.0),
-        ui_kit::Column::new(tr("manufacture.tools.diameter"), 0.0),
-        ui_kit::Column::new(tr("manufacture.tools.flute_length"), 0.0),
+        ui_kit::Column::new(tr!("manufacture.tools.number"), 0.0),
+        ui_kit::Column::new(tr!("manufacture.tools.name"), 1.0).flex(),
+        ui_kit::Column::new(tr!("manufacture.tools.radius"), 0.0),
+        ui_kit::Column::new(tr!("manufacture.tools.diameter"), 0.0),
+        ui_kit::Column::new(tr!("manufacture.tools.flute_length"), 0.0),
     ];
     egui::ScrollArea::vertical().id_salt("mfg_tools_rows").max_height(t.control_height * 11.0).show(ui, |ui| {
         ui_kit::table_fitted(ui, "mfg_tools", &columns, empty, |ui, table| {
@@ -505,7 +504,7 @@ fn center_column(
             table.headers(ui, |ui, col| {
                 if col == 1 && st.view != View::Design {
                     let mut sort = if descending { ui_kit::Sort::Descending } else { ui_kit::Sort::Ascending };
-                    if ui_kit::sort_header(ui, tr("manufacture.tools.name"), &mut sort).clicked() {
+                    if ui_kit::sort_header(ui, tr!("manufacture.tools.name"), &mut sort).clicked() {
                         descending = !descending;
                     }
                     return true;
@@ -533,17 +532,17 @@ fn center_column(
         });
     });
     ui.add_space(t.space_8);
-    ui_kit::text(ui, tr("manufacture.tools.cutting_data"), ui_kit::Text::Heading("mfg_tools_cutting"));
+    ui_kit::text(ui, tr!("manufacture.tools.cutting_data"), ui_kit::Text::Heading("mfg_tools_cutting"));
     let columns = [
-        ui_kit::Column::new(tr("manufacture.tools.preset"), 1.0).flex(),
-        ui_kit::Column::new(tr("manufacture.tools.spindle"), 0.0),
-        ui_kit::Column::new(tr("manufacture.tools.surface_speed"), 0.0),
-        ui_kit::Column::new(tr("manufacture.tools.feed"), 0.0),
-        ui_kit::Column::new(tr("manufacture.tools.feed_per_tooth"), 0.0),
-        ui_kit::Column::new(tr("manufacture.tools.coolant"), 0.0),
+        ui_kit::Column::new(tr!("manufacture.tools.preset"), 1.0).flex(),
+        ui_kit::Column::new(tr!("manufacture.tools.spindle"), 0.0),
+        ui_kit::Column::new(tr!("manufacture.tools.surface_speed"), 0.0),
+        ui_kit::Column::new(tr!("manufacture.tools.feed"), 0.0),
+        ui_kit::Column::new(tr!("manufacture.tools.feed_per_tooth"), 0.0),
+        ui_kit::Column::new(tr!("manufacture.tools.coolant"), 0.0),
     ];
     let presets = shown.map(|t| t.presets.clone()).unwrap_or_default();
-    let empty = if shown.is_some() { tr("manufacture.tools.no_presets") } else { tr("manufacture.tools.select_tool") };
+    let empty = if shown.is_some() { tr!("manufacture.tools.no_presets") } else { tr!("manufacture.tools.select_tool") };
     ui_kit::table_fitted(ui, "mfg_tools_presets", &columns, empty, |ui, table| {
         table.compact();
         table.headers(ui, |_, _| false);
@@ -562,54 +561,54 @@ fn center_column(
 }
 
 fn inspector_column(ui: &mut egui::Ui, st: &mut ToolLibraryState, shown: Option<&Tool>) {
-    ui_kit::segmented(ui, &mut st.info_tab, &[tr("manufacture.tools.info"), tr("manufacture.tools.filters")], ui_kit::Segments::default());
+    ui_kit::segmented(ui, &mut st.info_tab, &[tr!("manufacture.tools.info"), tr!("manufacture.tools.filters")], ui_kit::Segments::default());
     if st.info_tab == 0 {
         let Some(tool) = shown else {
-            ui_kit::text(ui, tr("manufacture.tools.select_tool"), ui_kit::Text::Hint("mfg_tools_info_empty"));
+            ui_kit::text(ui, tr!("manufacture.tools.select_tool"), ui_kit::Text::Hint("mfg_tools_info_empty"));
             return;
         };
         ui_kit::text(ui, &format!("T{} · {}", tool.number, tool_name(tool)), ui_kit::Text::Heading("mfg_tools_info_title"));
         profile(ui, tool, Tokens::get().form_card_width * 0.62);
         let mut rows: Vec<(&str, String)> = vec![
-            (tr("manufacture.tools.kind"), kind_label(tool.kind).to_string()),
-            (tr("manufacture.tools.diameter"), mm(tool.diameter)),
-            (tr("manufacture.tools.radius"), mm(corner_radius(tool))),
+            (tr!("manufacture.tools.kind"), kind_label(tool.kind).to_string()),
+            (tr!("manufacture.tools.diameter"), mm(tool.diameter)),
+            (tr!("manufacture.tools.radius"), mm(corner_radius(tool))),
         ];
         if let Some(a) = tool.tip_angle {
-            rows.push((tr("manufacture.tools.tip_angle"), format!("{}°", n(a))));
+            rows.push((tr!("manufacture.tools.tip_angle"), format!("{}°", n(a))));
         }
         let opt = |v: Option<f64>| v.map_or_else(|| "—".to_string(), mm);
         let text = |s: &str| if s.is_empty() { "—".to_string() } else { s.to_string() };
         rows.extend([
-            (tr("manufacture.tools.shank_diameter"), opt(tool.shaft_diameter)),
-            (tr("manufacture.tools.flute_length"), mm(tool.flute_length)),
-            (tr("manufacture.tools.shoulder_length"), opt(tool.shoulder_length)),
-            (tr("manufacture.tools.overall_length"), opt(tool.overall_length)),
-            (tr("manufacture.tools.stick_out"), opt(tool.stick_out)),
-            (tr("manufacture.tools.holder"), holder_label(tool.holder.as_deref()).to_string()),
-            (tr("manufacture.tools.flutes"), tool.flutes.to_string()),
-            (tr("manufacture.tools.vendor"), text(&tool.vendor)),
-            (tr("manufacture.tools.product_id"), text(&tool.product_id)),
+            (tr!("manufacture.tools.shank_diameter"), opt(tool.shaft_diameter)),
+            (tr!("manufacture.tools.flute_length"), mm(tool.flute_length)),
+            (tr!("manufacture.tools.shoulder_length"), opt(tool.shoulder_length)),
+            (tr!("manufacture.tools.overall_length"), opt(tool.overall_length)),
+            (tr!("manufacture.tools.stick_out"), opt(tool.stick_out)),
+            (tr!("manufacture.tools.holder"), holder_label(tool.holder.as_deref()).to_string()),
+            (tr!("manufacture.tools.flutes"), tool.flutes.to_string()),
+            (tr!("manufacture.tools.vendor"), text(&tool.vendor)),
+            (tr!("manufacture.tools.product_id"), text(&tool.product_id)),
         ]);
         for (label, value) in rows {
             ui_kit::value_row(ui, label, &value);
         }
-        ui_kit::text(ui, tr("manufacture.tools.profile_note"), ui_kit::Text::Hint("mfg_tools_profile_note"));
+        ui_kit::text(ui, tr!("manufacture.tools.profile_note"), ui_kit::Text::Hint("mfg_tools_profile_note"));
     } else {
-        ui_kit::text(ui, tr("manufacture.tools.kind"), ui_kit::Text::Heading("mfg_tools_filter_kind"));
+        ui_kit::text(ui, tr!("manufacture.tools.kind"), ui_kit::Text::Heading("mfg_tools_filter_kind"));
         for (i, kind) in KINDS.iter().enumerate() {
             ui_kit::checkbox(ui, kind_label(*kind), &mut st.kinds[i]);
         }
-        ui_kit::row(ui, tr("manufacture.tools.min_diameter"), |ui| ui_kit::number_field(ui, &mut st.min, 0.0..=1000.0, 0.1, " mm"));
-        ui_kit::row(ui, tr("manufacture.tools.max_diameter"), |ui| ui_kit::number_field(ui, &mut st.max, 0.0..=1000.0, 0.1, " mm"));
+        ui_kit::row(ui, tr!("manufacture.tools.min_diameter"), |ui| ui_kit::number_field(ui, &mut st.min, 0.0..=1000.0, 0.1, " mm"));
+        ui_kit::row(ui, tr!("manufacture.tools.max_diameter"), |ui| ui_kit::number_field(ui, &mut st.max, 0.0..=1000.0, 0.1, " mm"));
         let any = st.kinds.iter().any(|k| *k) || st.min > 0.0 || st.max > 0.0 || !st.search.is_empty();
-        if ui_kit::button(ui, tr("manufacture.tools.clear_filters"), ui_kit::Button::Enabled(any)).clicked() && any {
+        if ui_kit::button(ui, tr!("manufacture.tools.clear_filters"), ui_kit::Button::Enabled(any)).clicked() && any {
             st.kinds = [false; 3];
             st.min = 0.0;
             st.max = 0.0;
             st.search.clear();
         }
-        ui_kit::text(ui, tr("manufacture.tools.filters_note"), ui_kit::Text::Hint("mfg_tools_filters_note"));
+        ui_kit::text(ui, tr!("manufacture.tools.filters_note"), ui_kit::Text::Hint("mfg_tools_filters_note"));
     }
 }
 
@@ -661,7 +660,7 @@ fn apply(app: &mut SolveApp, st: &mut ToolLibraryState, act: Act, all: &[(usize,
             };
             let tools = app.manufacture_workspace.my_tools.libraries.get(library).map(|l| l.tools.clone()).unwrap_or_default();
             if matches!(st.view, View::Mine(_)) {
-                let name = format!("{} · {}", tool_name(&tool), tr("manufacture.tools.copy_suffix"));
+                let name = format!("{} · {}", tool_name(&tool), tr!("manufacture.tools.copy_suffix"));
                 tool.description = name.chars().take(256).collect();
             }
             tool.number = next_number(&tools);
@@ -725,7 +724,7 @@ fn show_pending(app: &mut SolveApp, ui: &mut egui::Ui, st: &mut ToolLibraryState
             };
             let message = solidcraft_ui_text::format("manufacture.tools.delete_tool_question", &[("name", &tool_name(&tool))]);
             let (closed, action) =
-                ui_kit::Confirm::new(egui::Id::unique("mfg_tools_delete"), "delete", tr("manufacture.tools.delete_tool")).show(&ctx, true, |ui| {
+                ui_kit::Confirm::new(egui::Id::unique("mfg_tools_delete"), "delete", tr!("manufacture.tools.delete_tool")).show(&ctx, true, |ui| {
                     ui_kit::text(ui, &message, ui_kit::Text::Note("mfg_tools_delete_msg"));
                 });
             if action == ui_kit::Action::Ok {
@@ -752,7 +751,7 @@ fn show_pending(app: &mut SolveApp, ui: &mut egui::Ui, st: &mut ToolLibraryState
         Pending::DeleteLibrary(i) => {
             let message =
                 solidcraft_ui_text::format("manufacture.tools.delete_library_question", &[("name", &app.manufacture_workspace.my_tools.name(i))]);
-            let (closed, action) = ui_kit::Confirm::new(egui::Id::unique("mfg_tools_delete_lib"), "delete", tr("manufacture.tools.delete_library"))
+            let (closed, action) = ui_kit::Confirm::new(egui::Id::unique("mfg_tools_delete_lib"), "delete", tr!("manufacture.tools.delete_library"))
                 .show(&ctx, true, |ui| {
                     ui_kit::text(ui, &message, ui_kit::Text::Note("mfg_tools_delete_lib_msg"));
                 });
@@ -772,7 +771,7 @@ fn show_pending(app: &mut SolveApp, ui: &mut egui::Ui, st: &mut ToolLibraryState
             }
         }
         Pending::NameLibrary(which, mut name) => {
-            let title = if which.is_some() { tr("manufacture.tools.rename_library") } else { tr("manufacture.tools.new_library") };
+            let title = if which.is_some() { tr!("manufacture.tools.rename_library") } else { tr!("manufacture.tools.new_library") };
             let others: Vec<String> = (0..app.manufacture_workspace.my_tools.libraries.len())
                 .filter(|j| Some(*j) != which)
                 .map(|j| app.manufacture_workspace.my_tools.name(j))
@@ -782,7 +781,7 @@ fn show_pending(app: &mut SolveApp, ui: &mut egui::Ui, st: &mut ToolLibraryState
             let (closed, action) = ui_kit::Window::new(egui::Id::unique("mfg_tools_name_lib"), "folder", title)
                 .actions("manufacture.tools.save_library", "ui.cancel", None)
                 .show(&ctx, valid, |ui| {
-                    ui_kit::text_row(ui, tr("manufacture.tools.name"), &mut name, tr("manufacture.tools.library_hint"));
+                    ui_kit::text_row(ui, tr!("manufacture.tools.name"), &mut name, tr!("manufacture.tools.library_hint"));
                 });
             if action == ui_kit::Action::Ok && valid {
                 let libs = &mut app.manufacture_workspace.my_tools.libraries;
@@ -818,8 +817,8 @@ fn show_edit_tool(app: &mut SolveApp, ui: &mut egui::Ui) {
         (0..app.manufacture_workspace.my_tools.libraries.len()).map(|i| app.manufacture_workspace.my_tools.name(i)).collect();
     let title = match &st.target {
         Target::Design { was: Some(n) } => solidcraft_ui_text::format("manufacture.tools.edit_design_tool", &[("number", &n.to_string())]),
-        Target::Mine { index: Some(_), .. } => tr("manufacture.tools.edit_tool").to_string(),
-        _ => tr("manufacture.tools.new_tool").to_string(),
+        Target::Mine { index: Some(_), .. } => tr!("manufacture.tools.edit_tool").to_string(),
+        _ => tr!("manufacture.tools.new_tool").to_string(),
     };
     let t = Tokens::get();
     let (closed, action) = ui_kit::Window::new(egui::Id::unique("mfg_edit_tool"), "edit", &title)
@@ -831,7 +830,7 @@ fn show_edit_tool(app: &mut SolveApp, ui: &mut egui::Ui) {
                 let preview = t.form_card_width * 0.75;
                 ui.vertical(|ui| {
                     ui.set_width((ui.available_width() - preview - t.space_16).max(t.form_card_width));
-                    let tabs = [tr("manufacture.tools.tab_tool"), tr("manufacture.tools.tab_holder"), tr("manufacture.tools.tab_cutting")];
+                    let tabs = [tr!("manufacture.tools.tab_tool"), tr!("manufacture.tools.tab_holder"), tr!("manufacture.tools.tab_cutting")];
                     ui_kit::segmented(ui, &mut st.tab, &tabs, ui_kit::Segments::default());
                     egui::ScrollArea::vertical().id_salt("mfg_edit_tool_body").max_height(t.control_height * 16.0).show(ui, |ui| match st.tab {
                         0 => tab_tool(ui, &mut st, &libraries),
@@ -849,7 +848,7 @@ fn show_edit_tool(app: &mut SolveApp, ui: &mut egui::Ui) {
                         "{} · Ø{} · {} {}",
                         kind_label(st.draft.kind),
                         n(st.draft.diameter),
-                        tr("manufacture.tools.stick_out"),
+                        tr!("manufacture.tools.stick_out"),
                         mm(st.draft.stick_out.unwrap_or(0.0))
                     );
                     ui_kit::text(ui, &line, ui_kit::Text::Hint("mfg_edit_tool_line"));
@@ -886,64 +885,64 @@ fn opt_len_row(ui: &mut egui::Ui, label: &str, v: &mut Option<f64>) {
 fn tab_tool(ui: &mut egui::Ui, st: &mut EditToolState, libraries: &[String]) {
     if let Target::Mine { library, .. } = &mut st.target {
         let labels: Vec<&str> = libraries.iter().map(String::as_str).collect();
-        ui_kit::choice_row(ui, tr("manufacture.tools.library_field"), "mfg_tool_library_choice", library, &labels);
+        ui_kit::choice_row(ui, tr!("manufacture.tools.library_field"), "mfg_tool_library_choice", library, &labels);
     }
     let hint = tool_name(&Tool { description: String::new(), ..st.draft.clone() });
     let d = &mut st.draft;
-    ui_kit::text_row(ui, tr("manufacture.tools.name"), &mut d.description, &hint);
-    ui_kit::row(ui, tr("manufacture.tools.number"), |ui| {
+    ui_kit::text_row(ui, tr!("manufacture.tools.name"), &mut d.description, &hint);
+    ui_kit::row(ui, tr!("manufacture.tools.number"), |ui| {
         ui_kit::number_field(ui, &mut d.number, 1..=solidcraft_engine::doc::cam::MAX_TOOL_NUMBER, 1.0, "")
     });
     let mut kind = KINDS.iter().position(|k| *k == d.kind).unwrap_or(0);
     let kinds: Vec<&str> = KINDS.iter().map(|k| kind_label(*k)).collect();
-    if ui_kit::choice_row(ui, tr("manufacture.tools.kind"), "mfg_tool_kind_choice", &mut kind, &kinds).changed() {
+    if ui_kit::choice_row(ui, tr!("manufacture.tools.kind"), "mfg_tool_kind_choice", &mut kind, &kinds).changed() {
         d.kind = KINDS.get(kind).copied().unwrap_or(ToolKind::FlatEndmill);
         d.tip_angle = (d.kind == ToolKind::Drill).then_some(d.tip_angle.unwrap_or(118.0));
     }
-    len_row(ui, tr("manufacture.tools.diameter"), &mut d.diameter);
+    len_row(ui, tr!("manufacture.tools.diameter"), &mut d.diameter);
     if d.kind == ToolKind::Drill {
         let mut a = d.tip_angle.unwrap_or(118.0);
-        if ui_kit::row(ui, tr("manufacture.tools.tip_angle"), |ui| ui_kit::number_field(ui, &mut a, 1.0..=180.0, 0.5, "°")).changed() {
+        if ui_kit::row(ui, tr!("manufacture.tools.tip_angle"), |ui| ui_kit::number_field(ui, &mut a, 1.0..=180.0, 0.5, "°")).changed() {
             d.tip_angle = Some(a);
         }
     }
-    opt_len_row(ui, tr("manufacture.tools.shank_diameter"), &mut d.shaft_diameter);
-    len_row(ui, tr("manufacture.tools.flute_length"), &mut d.flute_length);
-    opt_len_row(ui, tr("manufacture.tools.shoulder_length"), &mut d.shoulder_length);
-    opt_len_row(ui, tr("manufacture.tools.overall_length"), &mut d.overall_length);
-    ui_kit::row(ui, tr("manufacture.tools.flutes"), |ui| ui_kit::number_field(ui, &mut d.flutes, 1..=100, 1.0, ""));
+    opt_len_row(ui, tr!("manufacture.tools.shank_diameter"), &mut d.shaft_diameter);
+    len_row(ui, tr!("manufacture.tools.flute_length"), &mut d.flute_length);
+    opt_len_row(ui, tr!("manufacture.tools.shoulder_length"), &mut d.shoulder_length);
+    opt_len_row(ui, tr!("manufacture.tools.overall_length"), &mut d.overall_length);
+    ui_kit::row(ui, tr!("manufacture.tools.flutes"), |ui| ui_kit::number_field(ui, &mut d.flutes, 1..=100, 1.0, ""));
     let mut material = d.material.as_deref().and_then(|m| MATERIALS.iter().position(|x| *x == m)).unwrap_or(0);
     let materials = [
-        tr("manufacture.tools.material.carbide"),
-        tr("manufacture.tools.material.hss"),
-        tr("manufacture.tools.material.cobalt"),
-        tr("manufacture.tools.material.ceramic"),
-        tr("manufacture.tools.material.diamond"),
+        tr!("manufacture.tools.material.carbide"),
+        tr!("manufacture.tools.material.hss"),
+        tr!("manufacture.tools.material.cobalt"),
+        tr!("manufacture.tools.material.ceramic"),
+        tr!("manufacture.tools.material.diamond"),
     ];
-    if ui_kit::choice_row(ui, tr("manufacture.tools.material"), "mfg_tool_material_choice", &mut material, &materials).changed() {
+    if ui_kit::choice_row(ui, tr!("manufacture.tools.material"), "mfg_tool_material_choice", &mut material, &materials).changed() {
         d.material = MATERIALS.get(material).map(|m| (*m).to_string());
     }
-    ui_kit::text_row(ui, tr("manufacture.tools.vendor"), &mut d.vendor, "");
-    ui_kit::text_row(ui, tr("manufacture.tools.product_id"), &mut d.product_id, "");
-    ui_kit::text_row(ui, tr("manufacture.tools.product_url"), &mut d.product_url, "https://…");
+    ui_kit::text_row(ui, tr!("manufacture.tools.vendor"), &mut d.vendor, "");
+    ui_kit::text_row(ui, tr!("manufacture.tools.product_id"), &mut d.product_id, "");
+    ui_kit::text_row(ui, tr!("manufacture.tools.product_url"), &mut d.product_url, "https://…");
 }
 
 fn tab_holder(ui: &mut egui::Ui, d: &mut Tool) {
-    let mut names: Vec<&str> = vec![tr("manufacture.tools.no_holder")];
+    let mut names: Vec<&str> = vec![tr!("manufacture.tools.no_holder")];
     names.extend(HOLDERS.iter().map(|h| h.name));
     let mut i = d.holder.as_deref().and_then(|id| HOLDERS.iter().position(|h| h.id == id)).map_or(0, |i| i + 1);
-    if ui_kit::choice_row(ui, tr("manufacture.tools.holder"), "mfg_tool_holder_choice", &mut i, &names).changed() {
+    if ui_kit::choice_row(ui, tr!("manufacture.tools.holder"), "mfg_tool_holder_choice", &mut i, &names).changed() {
         d.holder = i.checked_sub(1).and_then(|i| HOLDERS.get(i)).map(|h| h.id.to_string());
     }
-    opt_len_row(ui, tr("manufacture.tools.stick_out"), &mut d.stick_out);
-    ui_kit::text(ui, tr("manufacture.tools.stick_out_note"), ui_kit::Text::Hint("mfg_tool_stick_out_note"));
+    opt_len_row(ui, tr!("manufacture.tools.stick_out"), &mut d.stick_out);
+    ui_kit::text(ui, tr!("manufacture.tools.stick_out_note"), ui_kit::Text::Hint("mfg_tool_stick_out_note"));
     if let Some(h) = d.holder.as_deref().and_then(solidcraft_engine::doc::cam::holder) {
         for (k, (lower, upper, height)) in h.segments.iter().enumerate() {
             let label = solidcraft_ui_text::format("manufacture.tools.segment", &[("index", &(k + 1).to_string())]);
             ui_kit::value_row(ui, &label, &format!("Ø{} → Ø{} · h {}", n(*lower), n(*upper), mm(*height)));
         }
     }
-    ui_kit::text(ui, tr("manufacture.tools.holder_note"), ui_kit::Text::Hint("mfg_tool_holder_note"));
+    ui_kit::text(ui, tr!("manufacture.tools.holder_note"), ui_kit::Text::Hint("mfg_tool_holder_note"));
 }
 
 fn rate_row(ui: &mut egui::Ui, label: &str, v: &mut f64, unit: &str) {
@@ -965,7 +964,8 @@ fn tab_cutting(ui: &mut egui::Ui, st: &mut EditToolState) {
     let labels: Vec<&str> = names.iter().map(String::as_str).collect();
     ui.horizontal(|ui| {
         ui_kit::dropdown(ui, "mfg_tool_preset_choice", &mut st.preset, &labels);
-        if ui_kit::button(ui, tr("manufacture.tools.add_preset"), ui_kit::Button::Enabled(count < solidcraft_engine::doc::cam::MAX_PRESETS)).clicked()
+        if ui_kit::button(ui, tr!("manufacture.tools.add_preset"), ui_kit::Button::Enabled(count < solidcraft_engine::doc::cam::MAX_PRESETS))
+            .clicked()
             && count < solidcraft_engine::doc::cam::MAX_PRESETS
         {
             let mut p = st.draft.presets.get(st.preset).cloned().unwrap_or_default();
@@ -973,7 +973,7 @@ fn tab_cutting(ui: &mut egui::Ui, st: &mut EditToolState) {
             st.draft.presets.push(p);
             st.preset = count;
         }
-        if ui_kit::button(ui, tr("manufacture.tools.delete"), ui_kit::Button::Enabled(count > 1)).clicked() && count > 1 {
+        if ui_kit::button(ui, tr!("manufacture.tools.delete"), ui_kit::Button::Enabled(count > 1)).clicked() && count > 1 {
             st.draft.presets.remove(st.preset);
             st.preset = st.preset.saturating_sub(1);
         }
@@ -981,18 +981,18 @@ fn tab_cutting(ui: &mut egui::Ui, st: &mut EditToolState) {
     let flutes = st.draft.flutes;
     let diameter = st.draft.diameter;
     let Some(p) = st.draft.presets.get_mut(st.preset) else { return };
-    ui_kit::text_row(ui, tr("manufacture.tools.preset_name"), &mut p.name, "");
-    rate_row(ui, tr("manufacture.tools.spindle"), &mut p.spindle_rpm, " rpm");
-    opt_rate_row(ui, tr("manufacture.tools.ramp_spindle"), &mut p.ramp_spindle_rpm, " rpm");
-    rate_row(ui, tr("manufacture.tools.feed"), &mut p.feed, " mm/min");
-    opt_rate_row(ui, tr("manufacture.tools.lead_in_feed"), &mut p.lead_in_feed, " mm/min");
-    opt_rate_row(ui, tr("manufacture.tools.lead_out_feed"), &mut p.lead_out_feed, " mm/min");
-    opt_rate_row(ui, tr("manufacture.tools.transition_feed"), &mut p.transition_feed, " mm/min");
-    opt_rate_row(ui, tr("manufacture.tools.ramp_feed"), &mut p.ramp_feed, " mm/min");
-    rate_row(ui, tr("manufacture.tools.plunge_feed"), &mut p.plunge_feed, " mm/min");
+    ui_kit::text_row(ui, tr!("manufacture.tools.preset_name"), &mut p.name, "");
+    rate_row(ui, tr!("manufacture.tools.spindle"), &mut p.spindle_rpm, " rpm");
+    opt_rate_row(ui, tr!("manufacture.tools.ramp_spindle"), &mut p.ramp_spindle_rpm, " rpm");
+    rate_row(ui, tr!("manufacture.tools.feed"), &mut p.feed, " mm/min");
+    opt_rate_row(ui, tr!("manufacture.tools.lead_in_feed"), &mut p.lead_in_feed, " mm/min");
+    opt_rate_row(ui, tr!("manufacture.tools.lead_out_feed"), &mut p.lead_out_feed, " mm/min");
+    opt_rate_row(ui, tr!("manufacture.tools.transition_feed"), &mut p.transition_feed, " mm/min");
+    opt_rate_row(ui, tr!("manufacture.tools.ramp_feed"), &mut p.ramp_feed, " mm/min");
+    rate_row(ui, tr!("manufacture.tools.plunge_feed"), &mut p.plunge_feed, " mm/min");
     let mut c = Coolant::ALL.iter().position(|c| *c == p.coolant).unwrap_or(0);
     let coolants: Vec<&str> = Coolant::ALL.iter().map(|c| coolant_label(*c)).collect();
-    if ui_kit::choice_row(ui, tr("manufacture.tools.coolant"), "mfg_tool_coolant_choice", &mut c, &coolants).changed() {
+    if ui_kit::choice_row(ui, tr!("manufacture.tools.coolant"), "mfg_tool_coolant_choice", &mut c, &coolants).changed() {
         p.coolant = Coolant::ALL.get(c).copied().unwrap_or_default();
     }
     let probe = Tool { flutes, diameter, ..Tool::new(1, ToolKind::FlatEndmill, diameter.max(0.01), 1.0) };
@@ -1002,7 +1002,7 @@ fn tab_cutting(ui: &mut egui::Ui, st: &mut EditToolState) {
         &[("surface", &n((vc * 10.0).round() / 10.0)), ("per_tooth", &n((fz * 10_000.0).round() / 10_000.0))],
     );
     ui_kit::text(ui, &note, ui_kit::Text::Hint("mfg_tool_metrics"));
-    ui_kit::text(ui, tr("manufacture.tools.unset_note"), ui_kit::Text::Hint("mfg_tool_unset_note"));
+    ui_kit::text(ui, tr!("manufacture.tools.unset_note"), ui_kit::Text::Hint("mfg_tool_unset_note"));
 }
 
 fn save_edit(app: &mut SolveApp, st: &EditToolState) -> Result<(), String> {
@@ -1037,7 +1037,7 @@ fn save_edit(app: &mut SolveApp, st: &EditToolState) -> Result<(), String> {
         }
         Target::Mine { library, index } => {
             let Some(lib) = app.manufacture_workspace.my_tools.libraries.get_mut(library) else {
-                return Err(tr("manufacture.tools.no_library").to_string());
+                return Err(tr!("manufacture.tools.no_library").to_string());
             };
             if lib.tools.iter().enumerate().any(|(i, t)| t.number == tool.number && Some(i) != index) {
                 return Err(solidcraft_ui_text::format("manufacture.tools.number_taken", &[("number", &tool.number.to_string())]));
@@ -1049,7 +1049,7 @@ fn save_edit(app: &mut SolveApp, st: &EditToolState) -> Result<(), String> {
                 }
                 _ => {
                     if lib.tools.len() >= MAX_LIBRARY_TOOLS {
-                        return Err(tr("manufacture.tools.library_full").to_string());
+                        return Err(tr!("manufacture.tools.library_full").to_string());
                     }
                     lib.tools.push(tool);
                     lib.tools.len() - 1
@@ -1125,7 +1125,7 @@ fn profile(ui: &mut egui::Ui, tool: &Tool, height: f32) {
             at += height;
         }
     }
-    let ruler = format!("{} {}", tr("manufacture.tools.stick_out"), mm(stick));
+    let ruler = format!("{} {}", tr!("manufacture.tools.stick_out"), mm(stick));
     painter.text(
         rect.left_top() + egui::vec2(t.space_6, t.space_6),
         egui::Align2::LEFT_TOP,

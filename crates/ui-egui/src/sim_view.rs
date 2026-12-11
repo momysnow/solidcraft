@@ -5,7 +5,7 @@
 use crate::SolveApp;
 use crate::ui_kit;
 use solidcraft_theme::Tokens;
-use solidcraft_ui_text::tr;
+use solidcraft_ui_text::tr_by_id;
 
 /// Which parts of the tool are drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -146,7 +146,7 @@ fn index<T: PartialEq + Copy>(all: &[T], value: T) -> usize {
 
 /// A dropdown over `all`, labelled by the catalog keys in `keys`.
 fn pick<T: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, value: &mut T, all: &[T], keys: &[&str]) -> bool {
-    let labels: Vec<&str> = keys.iter().map(|k| tr(*k)).collect();
+    let labels: Vec<&str> = keys.iter().map(|k| tr_by_id(k)).collect();
     let mut at = index(all, *value);
     let changed = ui_kit::dropdown_picked(ui, id, &mut at, &labels);
     if let Some(v) = all.get(at) {
@@ -157,12 +157,12 @@ fn pick<T: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, value: &mut T, all: &[
 
 /// A collapsible group of options: the kit's editor disclosure, open at first and remembered by `id`.
 fn group(ui: &mut egui::Ui, id: &str, key: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui_kit::editor_section(ui, id, tr(key), true, add);
+    ui_kit::editor_section(ui, id, tr_by_id(key), true, add);
 }
 
 /// An option row: the label on the left, the control on the right.
 fn option<R>(ui: &mut egui::Ui, key: &str, control: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    ui_kit::row(ui, tr(key), control)
+    ui_kit::row(ui, tr_by_id(key), control)
 }
 
 /// The simulation's options, in groups that fold. Changes land in `options` at once; the scene reads them
@@ -268,7 +268,7 @@ pub fn window(app: &mut SolveApp, ui: &mut egui::Ui) {
     let top = app.viewport.rect.map_or(120.0, |vp| crate::viewport::axis_rect(app, vp).bottom() + 8.0);
     let bottom = app.shell.history.map_or(ui.ctx().content_rect().bottom(), |bar| bar.top());
     let body = (bottom - top - 40.0 - 24.0 - 12.0).max(120.0);
-    let closed = ui_kit::Window::new(egui::Id::unique("sim_view_window"), "eye", tr("sim.view.title"))
+    let closed = ui_kit::Window::new(egui::Id::unique("sim_view_window"), "eye", tr!("sim.view.title"))
         .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-16.0, top))
         .max_body(body)
         .cards(WINDOW_CARDS)

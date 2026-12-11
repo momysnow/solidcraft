@@ -200,7 +200,7 @@ pub fn start_hook(app: &mut SolveApp, id: &str) -> bool {
                 show_tab(app, tab);
             }
             // The rest of the ribbon has no window yet: say so instead of doing nothing.
-            let label = app.tr(&format!("cmd.{id}")).to_string();
+            let label = app.tr_by_id(&format!("cmd.{id}")).to_string();
             app.set_status(solidcraft_ui_text::format("manufacture.op.not_available", &[("name", &label)]), true);
             false
         }
