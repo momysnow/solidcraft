@@ -520,6 +520,49 @@ mod tests {
         assert!(h.app.manufacture_workspace.selected_op.is_none());
     }
 
+    /// A double-click on an operation's row opens its window with its values. OK with nothing
+    /// changed stores it exactly as it was, settings the window does not show included, and a new
+    /// stepdown changes only the stepdown.
+    #[test]
+    fn a_double_click_edits_an_operation_and_keeps_what_the_window_does_not_show() {
+        let mut h = Harness::new();
+        milled_setup(&mut h);
+        h.app.session.execute("parameters.add", &json!({"name": "depth", "expression": "3 mm"})).unwrap_or_else(|e| panic!("{e}"));
+        h.app
+            .session
+            .execute(
+                "cam.op.pocket",
+                &json!({"setup": "Top", "name": "Pocket", "tool": 1, "outer": [[5, 5], [35, 5], [35, 25], [5, 25]], "stepover": 2,
+                        "bottom": "-depth", "stepdown": 1.5, "feed": 450, "coolant": true, "stock_to_leave": 0.2, "climb": false}),
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+        let stored = |h: &Harness| h.app.session.doc.cam.setup("Top").and_then(|s| s.operations.iter().find(|o| o.name() == "Pocket").cloned());
+        let before = stored(&h).unwrap_or_else(|| panic!("the pocket is stored"));
+        h.frames(2);
+        h.step(&json!({"click": {"handle": "row:op:Top/Pocket"}, "double": true})).unwrap_or_else(|e| panic!("{e}"));
+        h.frames(2);
+        assert_eq!(h.app.manufacture_workspace.selected_op.as_deref(), Some("Pocket"), "the double-click leaves it picked");
+        let state = h.app.manufacture_workspace.op_dialog.clone().unwrap_or_else(|| panic!("the double-click opens its window"));
+        assert_eq!(
+            (state.kind, state.name.as_str(), state.bottom, state.stepdown),
+            (crate::manufacture_operation::OpKind::Pocket, "Pocket", -3.0, 1.5)
+        );
+        assert!(crate::manufacture_operation::save(&mut h.app, &state), "{:?}", h.app.status);
+        assert_eq!(stored(&h).as_ref(), Some(&before), "OK with nothing changed keeps the operation as it was");
+
+        let state = crate::manufacture_operation::OpDialogState { stepdown: 1.0, ..state };
+        assert!(crate::manufacture_operation::save(&mut h.app, &state), "{:?}", h.app.status);
+        let after = stored(&h).unwrap_or_else(|| panic!("the pocket is still stored"));
+        assert_ne!(after.cut().stepdown, before.cut().stepdown);
+        let mut expected = before.clone();
+        if let solidcraft_engine::doc::cam::CamOperation::Pocket { cut, .. } = &mut expected {
+            cut.stepdown = after.cut().stepdown.clone();
+        }
+        assert_eq!(after, expected, "only the stepdown changed");
+        let ops = h.app.session.doc.cam.setup("Top").map_or(0, |s| s.operations.len());
+        assert_eq!(ops, 2, "edited in place, not added");
+    }
+
     /// Two cuts far apart on a 200 x 100 mm stock: the first cut meshes the chunks it reached, and the
     /// second meshes only the chunks it dirtied, while the first cut keeps its surface.
     #[test]

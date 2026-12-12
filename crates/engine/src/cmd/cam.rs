@@ -50,19 +50,19 @@ pub static COMMANDS: &[CommandSpec] = &[
          stock?: {min:[x,y,z], max:[x,y,z]}; stock_integrity?: {how_made, stress_relieved, alloy, plate_thickness_mm}; delete?: bool",
     ),
     CommandSpec::new("cam.op.contour", "2D Contour", contour_cmd).icon("cut").params(
-        "setup; name; tool (number); sketch?: id or name, with profiles?: as solid.extrude; faces?: [{body, name, at?}]; \
+        "setup; name; tool (number); geometry?: as cam.list gives it; sketch?: id or name, with profiles?: as solid.extrude; faces?: [{body, name, at?}]; \
          or outer: [[x,y],…] (or regions: [{outer, holes?}]); holes?: [[[x,y],…]]; \
          side?: outside|inside|on (default outside); climb?: bool (default true); stock_to_leave?; tolerance?; \
          ramp_angle?: deg (default 0); clearance?; retract?; top?; bottom (required unless cut given); stepdown?; \
          feed?; plunge_feed?; spindle_rpm?; coolant?",
     ),
     CommandSpec::new("cam.op.pocket", "2D Pocket", pocket_cmd).icon("hole").params(
-        "setup; name; tool (number); sketch?: id or name, with profiles?; faces?; or outer/regions; holes?; \
+        "setup; name; tool (number); geometry?: as cam.list gives it; sketch?: id or name, with profiles?; faces?; or outer/regions; holes?; \
          stepover? (default half the tool diameter); climb? (default true); stock_to_leave?; tolerance?; ramp_angle?: deg; \
          clearance?; retract?; top?; bottom; stepdown?; feed?; plunge_feed?; spindle_rpm?; coolant?",
     ),
     CommandSpec::new("cam.op.adaptive", "Adaptive Clear", adaptive_cmd).icon("hole").params(
-        "setup; name; tool (number); sketch?: id or name, with profiles?; faces?; or outer/regions; holes?; \
+        "setup; name; tool (number); geometry?: as cam.list gives it; sketch?: id or name, with profiles?; faces?; or outer/regions; holes?; \
          stepover? (default half the tool diameter); climb?; stock_to_leave?; tolerance?; \
          clearance?; retract?; top?; bottom; stepdown?; feed?; plunge_feed?; spindle_rpm?; coolant? \
          → constant-engagement clearing; narrow slots are crossed, not cleared",
@@ -424,6 +424,10 @@ fn parse_side(cmd: &str, side: &str) -> Result<CamSide> {
 }
 
 fn geometry_param(s: &Session, cmd: &str, p: &Value) -> Result<CamGeometry> {
+    // An operation's stored geometry, as `cam.list` gives it: an edit keeps it as it was.
+    if let Some(g) = p.get("geometry") {
+        return serde_json::from_value(g.clone()).map_err(|e| bad(cmd, format!("`geometry`: {e}")));
+    }
     if p.get("sketch").is_some() {
         let key = super::sketch_key(p.get("sketch")).ok_or_else(|| bad(cmd, "`sketch` must be a sketch id or name"))?;
         let sketch = match s.doc.find_feature(&key) {

@@ -2912,6 +2912,12 @@ fn setup_rows(app: &mut SolveApp, rows: &mut Rows<'_>, depth: usize) {
                 app.manufacture_workspace.active_setup = name.clone();
                 app.manufacture_workspace.selected_op = if picked { None } else { Some(op.clone()) };
             }
+            // Its clicks toggled the pick on and off again: a double-click leaves it picked.
+            if row.double {
+                app.manufacture_workspace.active_setup = name.clone();
+                app.manufacture_workspace.selected_op = Some(op.clone());
+                crate::manufacture_operation::open_edit(app, &name, &op);
+            }
         }
     }
 }
