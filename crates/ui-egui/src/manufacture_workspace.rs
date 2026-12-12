@@ -389,6 +389,26 @@ mod tests {
         assert!(h.app.status.as_ref().is_some_and(|(text, _, error)| *error && text.contains("Face")), "{:?}", h.app.status);
     }
 
+    /// With the work origin on the stock's bottom (the sample plate's setup), the window starts at
+    /// the stock top and cuts through it, and OK adds the contour instead of refusing its heights.
+    #[test]
+    fn an_origin_under_the_stock_opens_with_heights_that_cut() {
+        let mut h = Harness::new();
+        let s = &mut h.app.session;
+        s.execute("cam.tool.define", &json!({"number": 1, "diameter": 6, "flute_length": 20})).unwrap_or_else(|e| panic!("{e}"));
+        s.execute("cam.setup", &json!({"name": "Low", "stock": {"min": [0, 0, 0], "max": [40, 30, 15]}})).unwrap_or_else(|e| panic!("{e}"));
+        crate::manufacture_workspace::enter(&mut h.app);
+        h.app.manufacture_workspace.active_setup = "Low".into();
+        h.app.run("sketch.create", json!({"plane": "XY", "name": "Ring"})).unwrap_or_else(|e| panic!("{e}"));
+        h.app.run("sketch.circle.center", json!({"center": [20, 15], "diameter": 10})).unwrap_or_else(|e| panic!("{e}"));
+        h.app.run("sketch.finish", json!({})).unwrap_or_else(|e| panic!("{e}"));
+        h.app.start("manufacture.2d.contour");
+        let state = h.app.manufacture_workspace.op_dialog.clone().unwrap_or_else(|| panic!("Contour opens its window"));
+        assert_eq!((state.top, state.bottom), (15.0, 0.0), "from the stock top through to its bottom");
+        let state = crate::manufacture_operation::OpDialogState { tool: 1, ..state };
+        assert!(crate::manufacture_operation::save(&mut h.app, &state), "{:?}", h.app.status);
+    }
+
     /// The active setup's toolpaths are computed once a design has been still for a moment, then
     /// drawn as strokes; the picked operation takes its own colour role, the others are dimmed, and
     /// leaving the workspace draws nothing.

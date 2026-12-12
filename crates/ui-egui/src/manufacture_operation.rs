@@ -99,8 +99,8 @@ pub fn open(app: &mut SolveApp, kind: OpKind) {
         new_flute_length: 20.0,
         geometry: if selected_faces(app).is_empty() && !sketches(app).is_empty() { 1 } else { 0 },
         side: 0,
-        top: 0.0,
-        bottom: stock_bottom(setup).unwrap_or(-5.0),
+        top: stock_span(setup).map_or(0.0, |(_, hi)| hi),
+        bottom: stock_span(setup).map_or(-5.0, |(lo, _)| lo),
         stepdown: cam.tools.first().and_then(|t| t.stepdown).unwrap_or(diameter * 0.5),
         // Adaptive keeps the tool engaged all round: half the diameter fails in small regions.
         stepover: cam.tools.first().and_then(|t| t.stepover).unwrap_or(diameter * if kind == OpKind::Adaptive { 0.25 } else { 0.5 }),
@@ -110,20 +110,22 @@ pub fn open(app: &mut SolveApp, kind: OpKind) {
 
 const MAX_NAME_TRIES: usize = 999;
 
-/// The stock's lowest point along the setup's tool axis, measured from the work origin: a through cut.
-fn stock_bottom(setup: &solidcraft_engine::doc::cam::CamSetup) -> Option<f64> {
+/// The stock's lowest and highest points along the setup's tool axis, measured from the work origin:
+/// a through cut from the stock top, wherever the origin sits.
+fn stock_span(setup: &solidcraft_engine::doc::cam::CamSetup) -> Option<(f64, f64)> {
     let s = setup.stock?;
     let (o, z) = (setup.work_origin, setup.tool_axis);
-    let mut lo = f64::INFINITY;
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
     for i in 0..8 {
         let c = [
             if i & 1 == 0 { s.min[0] } else { s.max[0] },
             if i & 2 == 0 { s.min[1] } else { s.max[1] },
             if i & 4 == 0 { s.min[2] } else { s.max[2] },
         ];
-        lo = lo.min((c[0] - o[0]) * z[0] + (c[1] - o[1]) * z[1] + (c[2] - o[2]) * z[2]);
+        let along = (c[0] - o[0]) * z[0] + (c[1] - o[1]) * z[1] + (c[2] - o[2]) * z[2];
+        (lo, hi) = (lo.min(along), hi.max(along));
     }
-    lo.is_finite().then_some(lo)
+    (lo.is_finite() && hi > lo).then_some((lo, hi))
 }
 
 fn sketches(app: &SolveApp) -> Vec<(u64, String)> {
@@ -238,6 +240,8 @@ pub fn save(app: &mut SolveApp, state: &OpDialogState) -> bool {
     let mut p = json!({
         "setup": state.setup, "name": state.name.trim(), "tool": tool,
         "top": state.top, "bottom": state.bottom, "stepdown": state.stepdown,
+        // The engine's 2 and 10 mm defaults are from the origin; keep them above this top.
+        "retract": state.top + 2.0, "clearance": state.top + 10.0,
     });
     if state.geometry == 0 {
         let faces = selected_faces(app);
