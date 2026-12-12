@@ -52,7 +52,6 @@ pub(crate) const EVALUATION_CRATES: &[&str] = &[
     "kernel-api",
     "derive",
     "doc",
-    "cam",
     "format",
     "image-orientation",
     "feature-cam",

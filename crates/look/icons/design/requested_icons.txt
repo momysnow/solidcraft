@@ -254,6 +254,7 @@ panel_reset_height	false
 params	false
 paste	false
 path_flange	false
+pattern	false
 pattern_center	false
 pattern_circ	false
 pattern_flip	false
@@ -430,6 +431,7 @@ turn_around	false
 undo	false
 unfold	false
 unisolate	false
+untrim	false
 update	false
 warning	false
 web	false
@@ -445,7 +447,7 @@ weld_type_spot	false
 window_other	false
 ws_design	false
 ws_drawing	false
+ws_manufacture	false
 ws_render	false
 zebra	false
 zoom	false
-ws_manufacture	false

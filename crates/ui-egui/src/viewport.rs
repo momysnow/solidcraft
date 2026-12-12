@@ -1330,8 +1330,13 @@ fn in_view(proj: &Proj, b: &solidcraft_engine::geom::Aabb3) -> bool {
 /// cutting tool. The sketch and highlight scenes are keyed by `scene_key` alone, so a re-mesh or a
 /// cursor step leaves them as they were.
 pub(crate) fn model_scene_key(app: &SolveApp) -> u64 {
+    with_sim(app, scene_key(app))
+}
+
+/// A scene key with the simulation's stock and tool added: the key the model scene is published under.
+fn with_sim(app: &SolveApp, key: u64) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    scene_key(app).hash(&mut h);
+    key.hash(&mut h);
     crate::sim_stock::model_key(app).hash(&mut h);
     h.finish()
 }
@@ -3627,7 +3632,7 @@ fn follow_body_rename(app: &mut SolveApp) -> Option<()> {
             .into_iter()
             .any(|(groups, name)| groups.iter().any(|g| g.component == change.component && g.folder == "bodies" && g.has_item(name)));
     if app.viewport.key_base != base_before
-        || app.viewport.key != scene_key_with_lod(base_before, lod)
+        || app.viewport.key != with_sim(app, scene_key_with_lod(base_before, lod))
         || hidden_group_can_change
         || before.appearances.bodies.get(&change.old) != after.appearances.bodies.get(&change.new)
         || before.resolved_body_material(&change.old) != after.resolved_body_material(&change.new)
@@ -3679,7 +3684,7 @@ fn follow_body_rename(app: &mut SolveApp) -> Option<()> {
         }
     }
     app.viewport.key_base = scene_key_base(app);
-    app.viewport.key = scene_key_with_lod(app.viewport.key_base, lod);
+    app.viewport.key = with_sim(app, scene_key_with_lod(app.viewport.key_base, lod));
     app.viewport.hl_key = 0;
     drag_layer::whole_scene_built(app);
     Some(())
@@ -11378,12 +11383,12 @@ fn show_view(app: &mut SolveApp, ui: &mut egui::Ui) {
         } else if !layered {
             publish_levels(app);
         }
-        refresh_sketch_scene_with_key(app, &proj, key, Some(ui.ctx()));
+        refresh_sketch_scene_with_key(app, &proj, scene_key(app), Some(ui.ctx()));
         if app.viewport.wireframe.busy() {
             ui.ctx().request_repaint();
         }
         let routes = shown_route_lines(app);
-        let hk = highlight_key_with_projection_and_scene(app, key, &routes, || proj);
+        let hk = highlight_key_with_projection_and_scene(app, scene_key(app), &routes, || proj);
         if hk != app.viewport.hl_key {
             let hl = build_highlight_with_projection(app, &routes, || proj);
             app.viewport.hover_body = hl.hover_body.clone();

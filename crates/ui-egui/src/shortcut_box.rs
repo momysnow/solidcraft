@@ -920,8 +920,9 @@ mod tests {
         assert_eq!(h.app.ui.tab, "MODEL", "leaving the results goes back");
         assert!(rect_of("ribbon:reveal").is_none());
 
-        // Only in its section's drop-down: the drop-down opens on its row.
-        h.app.sbox.text = "circular".into();
+        // Only in its section's drop-down: the drop-down opens on its row. "circular pattern", as
+        // Manufacture's 2D Circular also matches "circular" and would be the first result.
+        h.app.sbox.text = "circular pattern".into();
         h.frames(2);
         hover(&mut h, "solid.pattern.circular");
         assert_eq!(h.app.ui.tab, "MODEL");

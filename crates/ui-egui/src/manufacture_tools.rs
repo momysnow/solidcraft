@@ -341,7 +341,7 @@ fn show_tool_library(app: &mut SolveApp, ui: &mut egui::Ui) {
     let (closed, action) = ui_kit::Window::new(egui::Id::unique("mfg_tool_library"), "library", tr!("manufacture.tools.library"))
         .fields()
         .actions("", "ui.close", None)
-        .cards(3.6)
+        .cards(3.0)
         .show(ui.ctx(), true, |ui| {
             ui.horizontal_top(|ui| {
                 let side = t.form_label_width * 1.6;

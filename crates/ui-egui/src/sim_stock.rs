@@ -505,10 +505,8 @@ fn section_bar(ui: &mut egui::Ui, size: egui::Vec2, sections: &[(String, f64, f6
     let x = |s: f64| track.left() + track.width() * (s / total).clamp(0.0, 1.0) as f32;
     let gap = 3.0;
     let round = (height / 4.0).max(2.0);
-    // Dark blue is computed, light blue is still to compute, whatever the theme's background.
-    let shade =
-        |c: egui::Color32, k: f32| egui::Color32::from_rgb((f32::from(c.r()) * k) as u8, (f32::from(c.g()) * k) as u8, (f32::from(c.b()) * k) as u8);
-    let (green, dark, light) = (t.form_success, shade(t.accent, 0.6), t.accent.lerp_to_gamma(egui::Color32::WHITE, 0.5));
+    // The accent is computed, its soft shade still to compute, in the theme's own colours.
+    let (green, dark, light) = (t.form_success, t.accent, t.accent_soft);
     let p = ui.painter();
     let slice = |a: f64, b: f64| {
         egui::Rect::from_min_max(egui::pos2(x(a) + gap / 2.0, track.top()), egui::pos2((x(b) - gap / 2.0).max(x(a) + gap / 2.0), track.bottom()))

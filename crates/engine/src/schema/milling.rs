@@ -95,3 +95,10 @@ pub struct ToolpathResult {
 #[cfg(test)]
 #[path = "milling_tests.rs"]
 mod tests;
+
+/// What a command that opens a Manufacture window answers.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct Opened {
+    /// Always true: the window is open.
+    pub opened: bool,
+}
