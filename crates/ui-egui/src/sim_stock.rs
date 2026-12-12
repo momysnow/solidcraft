@@ -3,14 +3,14 @@
 //! dark, as a STEP model's body edges. The cutting tool stands where the engine's playhead puts it (its
 //! pose, interpolated within the move).
 //!
-//! Only the chunks the stock marks dirty are meshed, on a worker thread (or inline where there is none,
+//! Only the chunks the stock marks dirty are meshed, on worker threads (or inline where there are none,
 //! as on wasm), one batch at a time, like the toolpaths. A batch made for an older stock, revision or
 //! display step is dropped. The display step coarsens as the cut grows (`mesh::display_step`); a step
 //! change remeshes the whole cut once. The uncut box is rebuilt for the chunks that have no mesh.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc::Receiver, mpsc::TryRecvError};
 use std::time::Duration;
 
@@ -29,7 +29,7 @@ use solidcraft_ui_text::tr_by_id;
 use crate::{SolveApp, ui_kit, viewport::c4};
 
 /// How often the window asks again while a batch is being meshed.
-const POLL: Duration = Duration::from_millis(100);
+const POLL: Duration = Duration::from_millis(30);
 /// How long one frame may play the simulation, in seconds: the window stays responsive meanwhile.
 const PLAY_SLICE_S: f64 = 0.03;
 /// How long one frame may run a scrub, in seconds: a backward seek restores a checkpoint, so it is cheap.
@@ -698,7 +698,31 @@ fn compute(work: &Work, step: u32) -> Batch {
     let surface =
         |c| mesh::chunk_mesh_lod(&work.stock, c, step).or_else(|| mesh::display_reached(&work.stock, c, step).then(Mesh::default)).map(Surface::new);
     // Stops before the next chunk once the batch is let go of: its result would only be dropped.
-    work.chunks.iter().take_while(|_| !work.cancel.load(Ordering::Relaxed)).map(|&c| (c, surface(c))).collect()
+    let next = AtomicUsize::new(0);
+    let take = || {
+        let mut out = Batch::new();
+        while !work.cancel.load(Ordering::Relaxed) {
+            let Some(&c) = work.chunks.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
+            out.push((c, surface(c)));
+        }
+        out
+    };
+    #[cfg(target_arch = "wasm32")]
+    return take();
+    // The chunks are independent: one meshing thread lagged the cut by most of a second on a long
+    // program, so they are shared out over every core but the window's. This thread takes its share too,
+    // so the batch completes even where no helper starts.
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::scope(|s| {
+        let helpers = std::thread::available_parallelism().map_or(1, usize::from).saturating_sub(2).min(work.chunks.len());
+        let handles: Vec<_> =
+            (0..helpers).filter_map(|_| std::thread::Builder::new().name("cam-sim-mesh".into()).spawn_scoped(s, take).ok()).collect();
+        let mut batch = take();
+        for h in handles {
+            batch.extend(h.join().unwrap_or_default());
+        }
+        batch
+    })
 }
 
 /// The crease edges of a mesh (faces meeting at more than 30 degrees), as end points in the mesh's
